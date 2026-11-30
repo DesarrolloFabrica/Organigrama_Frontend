@@ -73,6 +73,8 @@ type SectionProps = {
   variant?: "hub" | "list";
   /** Columnas fijas (nodo de lienzo, cuyo ancho no depende del viewport). */
   columns?: number;
+  /** Persona dueña del bloque: destino del indicador «Plazas solicitadas». */
+  ownerId?: string;
 };
 
 /**
@@ -84,6 +86,7 @@ export function OrgMapOrbitRequisitionsSection({
   leaderName,
   variant = "hub",
   columns,
+  ownerId,
 }: SectionProps) {
   if (cards.length === 0) return null;
   const totals = formatOrbitRequisitionCardsTotals(cards);
@@ -93,6 +96,7 @@ export function OrgMapOrbitRequisitionsSection({
       role="region"
       aria-label={`Vacantes Orbit de ${leaderName}`}
       data-orbit-requisitions={cards.length}
+      data-orbit-owner-id={ownerId}
     >
       {variant === "hub" ? (
         <div className="org-map-team-panel__divider mb-3 mt-3" aria-hidden />
@@ -159,6 +163,7 @@ export function OrgMapOrbitRequisitionsForNode({
       leaderName={leaderName}
       variant={variant}
       columns={columns}
+      ownerId={personId}
     />
   );
 }
@@ -169,4 +174,5 @@ export type OrgMapOrbitRequisitionsNodeData = {
   leaderName: string;
   themeVars: CSSProperties;
   columns: number;
+  ownerId: string;
 };

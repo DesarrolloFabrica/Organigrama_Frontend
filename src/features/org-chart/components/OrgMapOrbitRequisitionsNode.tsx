@@ -12,7 +12,7 @@ import {
  * fila; no tiene aristas, ficha ni acciones, y no cuenta como persona.
  */
 function OrgMapOrbitRequisitionsNodeComponent({ data }: NodeProps) {
-  const { cards, leaderName, themeVars, columns } =
+  const { cards, leaderName, themeVars, columns, ownerId } =
     data as OrgMapOrbitRequisitionsNodeData;
   return (
     <div
@@ -24,6 +24,7 @@ function OrgMapOrbitRequisitionsNodeComponent({ data }: NodeProps) {
         leaderName={leaderName}
         variant="hub"
         columns={columns}
+        ownerId={ownerId}
       />
     </div>
   );

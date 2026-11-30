@@ -47,6 +47,16 @@ import {
   useOrbitRequisitionCards,
   useOrbitRequisitionOwnerIds,
 } from "../../../lib/react-query/hooks";
+import {
+  ORBIT_FOCUS_EVENT,
+  freeCanvasArea,
+  planNodeFrame,
+  planOrbitBlockFocus,
+  planOrbitReveal,
+  type FlowRect,
+  type FlowViewport,
+  type OrbitFocusDetail,
+} from "../utils/orgMapOrbitFocus";
 import { truncateTreeToMaxLevels } from "../utils/truncateOrgTreeLevels";
 import { RadarBackground } from "./RadarBackground";
 import { OrgMapSelectionProvider } from "../context/OrgMapSelectionContext";
@@ -119,7 +129,8 @@ function OrgMapViewCamera({
   nodeByIdRef: MutableRefObject<Map<string, OrgNode>>;
   layoutRootId: string;
 }) {
-  const { fitView, getNodes } = useReactFlow();
+  const { fitView, getInternalNode, getNodes, getViewport, setViewport } =
+    useReactFlow();
 
   useEffect(() => {
     if (cameraNonce === 0) return;
@@ -174,6 +185,37 @@ function OrgMapViewCamera({
           targetIds = [parentId];
           fitPadding = 0.06;
           fitMaxZoom = 1.42;
+          // Con bloque de Orbit ya dibujado (consulta en caché), el nodo
+          // completo puede pedir un zoom ilegible: mismo criterio que al
+          // aparecer el bloque después (nodo completo o encabezado arriba).
+          const container = document.querySelector(".org-map-flow");
+          const internal = getInternalNode(parentId);
+          const width = internal?.measured?.width;
+          const height = internal?.measured?.height;
+          if (
+            container instanceof HTMLElement &&
+            internal &&
+            width &&
+            height &&
+            container.clientWidth > 0 &&
+            container.clientHeight > 0 &&
+            flowNodeElement(container, parentId)?.querySelector(
+              "section[data-orbit-requisitions]",
+            )
+          ) {
+            const position = internal.internals.positionAbsolute;
+            const plan = planNodeFrame({
+              nodeRect: { x: position.x, y: position.y, width, height },
+              current: getViewport(),
+              size: {
+                width: container.clientWidth,
+                height: container.clientHeight,
+              },
+              maxZoom: fitMaxZoom,
+            });
+            void setViewport(plan.viewport, { duration });
+            return;
+          }
         }
       } else if (parentId === layoutRootId) {
         targetIds = [parentId];
@@ -225,7 +267,10 @@ function OrgMapViewCamera({
     expansionStateKey,
     cameraIntentRef,
     fitView,
+    getInternalNode,
     getNodes,
+    getViewport,
+    setViewport,
     layoutRootId,
     nodeByIdRef,
   ]);
@@ -450,9 +495,12 @@ const ORBIT_NODE_ESTIMATED_H = 220;
 function OrgMapOrbitRequisitionsReveal({
   orbitNodeId,
   rowNodeIds,
+  userMovedRef,
 }: {
   orbitNodeId: string | null;
   rowNodeIds: string[];
+  /** El usuario movió el lienzo: su encuadre se respeta. */
+  userMovedRef: MutableRefObject<boolean>;
 }) {
   const { fitBounds, getInternalNode, getNodes } = useReactFlow();
   const revealedRef = useRef<string | null>(null);
@@ -473,6 +521,10 @@ function OrgMapOrbitRequisitionsReveal({
     // Con `onlyRenderVisibleElements` un nodo fuera de la vista no se mide:
     // el rectángulo usa la posición conocida y, sin medida, un alto estimado.
     const tryReveal = () => {
+      if (userMovedRef.current) {
+        revealedRef.current = orbitNodeId;
+        return;
+      }
       const wanted = new Set([...rowKey.split("|"), orbitNodeId]);
       const nodes = getNodes().filter((n) => wanted.has(n.id));
       const orbit = nodes.find((n) => n.id === orbitNodeId);
@@ -520,7 +572,259 @@ function OrgMapOrbitRequisitionsReveal({
       window.clearTimeout(timeoutId);
       cancelAnimationFrame(raf);
     };
-  }, [fitBounds, getInternalNode, getNodes, orbitNodeId, rowKey]);
+  }, [fitBounds, getInternalNode, getNodes, orbitNodeId, rowKey, userMovedRef]);
+
+  return null;
+}
+
+/** Rectángulo de pantalla → coordenadas del lienzo con el viewport actual. */
+function screenRectToFlow(
+  rect: DOMRect,
+  container: DOMRect,
+  viewport: FlowViewport,
+): FlowRect {
+  return {
+    x: (rect.left - container.left - viewport.x) / viewport.zoom,
+    y: (rect.top - container.top - viewport.y) / viewport.zoom,
+    width: rect.width / viewport.zoom,
+    height: rect.height / viewport.zoom,
+  };
+}
+
+function flowNodeElement(container: Element, nodeId: string): Element | null {
+  return container.querySelector(
+    `.react-flow__node[data-id="${nodeId.replace(/["\\]/g, "\\$&")}"]`,
+  );
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/** Frames máximos esperando a que el nodo abierto tenga su bloque medido. */
+const ORBIT_BLOCK_REVEAL_MAX_FRAMES = 90;
+
+/**
+ * Encuadre al aparecer el bloque «Vacantes Orbit» dentro del nodo abierto
+ * (caja de equipo de la raíz o hub de la fila 2). La consulta de Orbit llega
+ * después del encuadre de la apertura, así que el bloque crece por debajo:
+ * - si encabezado y bloque caben con zoom legible, se ve el nodo completo;
+ * - si no, el encabezado queda arriba y el bloque se alcanza desde el
+ *   indicador «Plazas solicitadas» del resumen.
+ * Una vez por apertura; si el usuario movió el lienzo, no se toca, y las
+ * actualizaciones de Orbit (misma apertura) tampoco lo mueven.
+ */
+function OrgMapOrbitBlockReveal({
+  ownerKey,
+  hasCards,
+  userMovedRef,
+  skipInitial,
+}: {
+  ownerKey: string | null;
+  hasCards: boolean;
+  userMovedRef: MutableRefObject<boolean>;
+  /** Viewport restaurado al volver a la página: la primera apertura no se mueve. */
+  skipInitial: boolean;
+}) {
+  const { getInternalNode, getViewport, setViewport } = useReactFlow();
+  const revealedRef = useRef<string | null>(null);
+  const activatedRef = useRef<{ key: string | null; at: number }>({
+    key: null,
+    at: 0,
+  });
+  const skipInitialRef = useRef(skipInitial);
+
+  useEffect(() => {
+    if (activatedRef.current.key === ownerKey) return;
+    activatedRef.current = { key: ownerKey, at: performance.now() };
+    if (!ownerKey) return;
+    if (skipInitialRef.current) {
+      skipInitialRef.current = false;
+      revealedRef.current = ownerKey;
+      return;
+    }
+    // Nueva apertura (la acción de abrir ya limpió `userMovedRef`).
+    revealedRef.current = null;
+  }, [ownerKey]);
+
+  useEffect(() => {
+    if (!ownerKey || !hasCards) return;
+    if (revealedRef.current === ownerKey) return;
+    const duration = prefersReducedMotion() ? 0 : CAMERA_DURATION_MS;
+    let raf = 0;
+    let frames = 0;
+    let lastHeight = -1;
+    let stableFrames = 0;
+
+    const tick = () => {
+      if (revealedRef.current === ownerKey) return;
+      if (userMovedRef.current) {
+        revealedRef.current = ownerKey;
+        return;
+      }
+      const retry = () => {
+        frames += 1;
+        if (frames < ORBIT_BLOCK_REVEAL_MAX_FRAMES) {
+          raf = requestAnimationFrame(tick);
+        }
+      };
+      const container = document.querySelector(".org-map-flow");
+      const nodeEl = container ? flowNodeElement(container, ownerKey) : null;
+      const block = nodeEl?.querySelector("section[data-orbit-requisitions]");
+      if (!(container instanceof HTMLElement) || !nodeEl || !block) {
+        retry();
+        return;
+      }
+      // Medidas del lienzo (no dependen del zoom ni de una animación en curso).
+      const internal = getInternalNode(ownerKey);
+      const width = internal?.measured?.width;
+      const height = internal?.measured?.height;
+      if (!internal || !width || !height) {
+        retry();
+        return;
+      }
+      const position = internal.internals.positionAbsolute;
+      const nodeRect = { x: position.x, y: position.y, width, height };      const viewport = getViewport();
+      // Espera a que el alto se estabilice (tarjetas e imágenes ya medidas).
+      if (Math.abs(nodeRect.height - lastHeight) > 0.5) {
+        lastHeight = nodeRect.height;
+        stableFrames = 0;
+        retry();
+        return;
+      }
+      stableFrames += 1;
+      if (stableFrames < 2) {
+        retry();
+        return;
+      }
+      revealedRef.current = ownerKey;
+      const plan = planOrbitReveal({
+        nodeRect,
+        current: viewport,
+        size: { width: container.clientWidth, height: container.clientHeight },
+        maxZoom: CAMERA_MAX_ZOOM,
+      });
+      if (plan.kind === "none") return;
+      void setViewport(plan.viewport, { duration });
+    };
+
+    // Después del encuadre de la apertura (dos frames + animación).
+    const wait = Math.max(
+      0,
+      activatedRef.current.at + CAMERA_DURATION_MS + 200 - performance.now(),
+    );
+    const timeoutId = window.setTimeout(() => {
+      raf = requestAnimationFrame(tick);
+    }, wait);
+    return () => {
+      window.clearTimeout(timeoutId);
+      cancelAnimationFrame(raf);
+    };
+  }, [getInternalNode, getViewport, hasCards, ownerKey, setViewport, userMovedRef]);
+
+  return null;
+}
+
+/** Alto supuesto del bloque cuando su nodo está fuera de vista (no se dibuja). */
+const ORBIT_BLOCK_FALLBACK_H = 260;
+
+/**
+ * Atiende el indicador «Plazas solicitadas» del resumen: centra el lienzo en
+ * el bloque de Orbit de ese nodo. `targets`: persona → nodo del lienzo que
+ * dibuja su bloque (nodo abierto o sección bajo la fila de la raíz).
+ */
+function OrgMapOrbitFocus({
+  targets,
+}: {
+  targets: ReadonlyMap<string, string>;
+}) {
+  const { getInternalNode, getViewport, setViewport } = useReactFlow();
+  const targetsRef = useRef(targets);
+  useLayoutEffect(() => {
+    targetsRef.current = targets;
+  }, [targets]);
+
+  useEffect(() => {
+    const timers = new Set<number>();
+    const onFocus = (event: Event) => {
+      const detail = (event as CustomEvent<OrbitFocusDetail>).detail;
+      if (!detail || detail.handled) return;
+      const nodeId = targetsRef.current.get(detail.personId);
+      const container = document.querySelector(".org-map-flow");
+      if (!nodeId || !(container instanceof HTMLElement)) return;
+      detail.handled = true;
+      const duration = prefersReducedMotion() ? 0 : CAMERA_DURATION_MS;
+
+      /** Devuelve si encontró el bloque dibujado (posición exacta). */
+      const focus = (): boolean => {
+        const viewport = getViewport();
+        const nodeEl = flowNodeElement(container, nodeId);
+        const block = nodeEl?.querySelector("section[data-orbit-requisitions]");
+        let rect: FlowRect;
+        if (block) {
+          rect = screenRectToFlow(
+            block.getBoundingClientRect(),
+            container.getBoundingClientRect(),
+            viewport,
+          );
+        } else {
+          // Nodo fuera de vista: el bloque va al pie del nodo.
+          const internal = getInternalNode(nodeId);
+          const w = internal?.measured?.width;
+          const h = internal?.measured?.height;
+          if (!internal || !w || !h) return false;
+          const blockH = Math.min(h, ORBIT_BLOCK_FALLBACK_H);
+          const pos = internal.internals.positionAbsolute;
+          rect = { x: pos.x, y: pos.y + h - blockH, width: w, height: blockH };
+        }
+        // El panel de resumen flota sobre el lienzo: el bloque va a la zona libre.
+        const containerRect = container.getBoundingClientRect();
+        const panelEl =
+          document.querySelector(".node-summary-panel__shell") ??
+          document.querySelector(".node-summary-panel__dock");
+        const panelRect = panelEl?.getBoundingClientRect();
+        const size = {
+          width: container.clientWidth,
+          height: container.clientHeight,
+        };
+        const next = planOrbitBlockFocus({
+          blockRect: rect,
+          current: viewport,
+          size,
+          area: freeCanvasArea(
+            size,
+            panelRect && panelRect.width > 0
+              ? {
+                  left: panelRect.left - containerRect.left,
+                  top: panelRect.top - containerRect.top,
+                  width: panelRect.width,
+                  height: panelRect.height,
+                }
+              : null,
+          ),
+        });
+        void setViewport(next, { duration });
+        return Boolean(block);
+      };
+
+      if (!focus()) {
+        // Ya en vista, el nodo se dibuja: segunda pasada con la posición real.
+        const id = window.setTimeout(() => {
+          timers.delete(id);
+          focus();
+        }, duration + 80);
+        timers.add(id);
+      }
+    };
+    window.addEventListener(ORBIT_FOCUS_EVENT, onFocus);
+    return () => {
+      window.removeEventListener(ORBIT_FOCUS_EVENT, onFocus);
+      for (const id of timers) window.clearTimeout(id);
+    };
+  }, [getInternalNode, getViewport, setViewport]);
 
   return null;
 }
@@ -561,6 +865,21 @@ export function OrgMapView({
   const lastViewportRef = useRef<OrgMapExpansionPersisted["viewport"]>(
     persistedMapState?.viewport ?? null,
   );
+  /*
+   * El usuario movió el lienzo (arrastre, rueda, pellizco) desde la última
+   * apertura o cierre: los encuadres automáticos de Orbit lo respetan.
+   */
+  const userMovedRef = useRef(false);
+  const handleMoveStart = useCallback(
+    (event: MouseEvent | TouchEvent | null) => {
+      // Solo gestos del usuario; los encuadres programados no traen evento.
+      if (event) userMovedRef.current = true;
+    },
+    [],
+  );
+  const resetUserMoved = useCallback(() => {
+    userMovedRef.current = false;
+  }, []);
   const [showRootChildren, setShowRootChildren] = useState(
     persistedMapState?.showRootChildren ?? initialShowRootChildren,
   );
@@ -583,12 +902,14 @@ export function OrgMapView({
     );
     setExpandedHubNodeId(persistedMapState?.expandedHubNodeId ?? null);
     setLoadingChildrenNodeId(null);
+    resetUserMoved();
     setCameraNonce((nonce) => nonce + 1);
   }, [
     root.id,
     initialShowRootChildren,
     persistedMapState?.expandedHubNodeId,
     persistedMapState?.showRootChildren,
+    resetUserMoved,
   ]);
 
   useEffect(() => {
@@ -756,6 +1077,7 @@ export function OrgMapView({
           : (nodeCoordination?.managerIdentity ??
             canvasRootIdentity);
         activateFlowIdentity(collapsedIdentity ?? null);
+        resetUserMoved();
         cameraIntentRef.current = { parentId: nodeId, expanded: false };
         setCameraNonce((n) => n + 1);
         if (isCanvasRoot) {
@@ -783,6 +1105,7 @@ export function OrgMapView({
         canvasRootIdentity;
       activateFlowIdentity(expandedIdentity ?? null);
 
+      resetUserMoved();
       cameraIntentRef.current = { parentId: nodeId, expanded: true };
       setCameraNonce((n) => n + 1);
 
@@ -798,6 +1121,7 @@ export function OrgMapView({
       canvasRootIdentity,
       ensureChildrenLoaded,
       expandedHubNodeId,
+      resetUserMoved,
       nodeById,
       onExploreTeam,
       root.id,
@@ -1007,11 +1331,13 @@ export function OrgMapView({
         leaderName: layoutRoot.name,
         themeVars: orgMapNodeThemeToCssVars(layoutRootFull, 1),
         columns,
+        ownerId: layoutRoot.id,
       },
     };
     return [...baseInteractiveNodes, orbitNode];
   }, [
     baseInteractiveNodes,
+    layoutRoot.id,
     layoutRoot.name,
     layoutRootFull,
     layoutRootKey,
@@ -1028,6 +1354,32 @@ export function OrgMapView({
     () => [layoutRootKey, ...layoutRoot.children.map((c) => orgMapNodeKey(c))],
     [layoutRoot.children, layoutRootKey],
   );
+
+  /*
+   * Nodo abierto que dibuja su bloque de Orbit dentro de la tarjeta: hub de la
+   * fila 2 (con equipo o solo con requisiciones) o caja de equipo de la raíz.
+   */
+  const blockOwnerKey =
+    expandedHubForLayout ??
+    (showRootChildren && shouldRenderTeamBox(layoutRootFull)
+      ? layoutRootKey
+      : null);
+  const blockOwnerPersonId = blockOwnerKey
+    ? (nodeById.get(blockOwnerKey)?.id ?? null)
+    : null;
+  const blockOwnerCards = useOrbitRequisitionCards(
+    blockOwnerPersonId ?? layoutRoot.id,
+    blockOwnerPersonId != null,
+  );
+  /** Persona → nodo del lienzo con su bloque (destino del indicador). */
+  const orbitFocusTargets = useMemo(() => {
+    const targets = new Map<string, string>();
+    if (orbitRevealNodeId) targets.set(layoutRoot.id, orbitRevealNodeId);
+    if (blockOwnerKey && blockOwnerPersonId) {
+      targets.set(blockOwnerPersonId, blockOwnerKey);
+    }
+    return targets;
+  }, [blockOwnerKey, blockOwnerPersonId, layoutRoot.id, orbitRevealNodeId]);
 
   const edgesWithStyle = useMemo(
     () =>
@@ -1214,6 +1566,7 @@ export function OrgMapView({
                 nodesDraggable={false}
                 nodesConnectable={false}
                 elementsSelectable={false}
+                onMoveStart={handleMoveStart}
               >
                 <OrgMapInitialCenter
                   nodesKey={expansionStateKey}
@@ -1231,7 +1584,15 @@ export function OrgMapView({
                 <OrgMapOrbitRequisitionsReveal
                   orbitNodeId={orbitRevealNodeId}
                   rowNodeIds={orbitRevealRowIds}
+                  userMovedRef={userMovedRef}
                 />
+                <OrgMapOrbitBlockReveal
+                  ownerKey={blockOwnerKey}
+                  hasCards={blockOwnerCards.length > 0}
+                  userMovedRef={userMovedRef}
+                  skipInitial={hasPersistedViewport}
+                />
+                <OrgMapOrbitFocus targets={orbitFocusTargets} />
                 <OrgMapViewCamera
                   cameraNonce={cameraNonce}
                   expansionStateKey={expansionStateKey}

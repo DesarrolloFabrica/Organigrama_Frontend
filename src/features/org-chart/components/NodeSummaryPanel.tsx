@@ -21,6 +21,8 @@ import {
   sortVacanciesByCoordination,
   type VacancyCoordinationBadge,
 } from "../utils/orgChartVacancyCoordination";
+import { buildOrbitRequisitionCards } from "../utils/orgMapOrbitRequisitions";
+import { requestOrbitBlockFocus } from "../utils/orgMapOrbitFocus";
 
 type Props = {
   personId: string;
@@ -129,6 +131,8 @@ type KpiCardProps = {
   value: number | string;
   label: string;
   accent: "blue" | "green";
+  /** Convierte el indicador en acceso (p. ej. al bloque de Orbit del mapa). */
+  action?: { onActivate: () => void; hint: string; ariaLabel: string };
 };
 
 function SummaryTeamRow({ item }: { item: OrgSummaryItem }) {
@@ -325,24 +329,40 @@ function VacancyListRow({
   );
 }
 
-function KpiCard({ icon, value, label, accent }: KpiCardProps) {
+function KpiCard({ icon, value, label, accent, action }: KpiCardProps) {
   const valueColor =
     accent === "green" ? "text-emerald-300" : "text-cyan-200";
   const bg =
     accent === "green"
       ? "border-emerald-400/15 bg-emerald-950/25"
       : "border-cyan-400/15 bg-cyan-950/30";
-
-  return (
-    <div
-      className={`flex min-w-0 flex-1 flex-col gap-1 rounded-xl border px-3 py-2.5 ${bg}`}
-    >
+  const className = `flex min-w-0 flex-1 flex-col gap-1 rounded-xl border px-3 py-2.5 text-left ${bg}`;
+  const content = (
+    <>
       <div className={valueColor}>{icon}</div>
       <p className={`text-xl font-extrabold tabular-nums leading-none ${valueColor}`}>
         {value}
       </p>
       <p className="text-[11px] font-medium leading-tight text-slate-400">{label}</p>
-    </div>
+    </>
+  );
+
+  if (!action) return <div className={className}>{content}</div>;
+  return (
+    <button
+      type="button"
+      onClick={action.onActivate}
+      aria-label={action.ariaLabel}
+      title={action.ariaLabel}
+      data-kpi-orbit-focus
+      className={`${className} cursor-pointer transition hover:border-cyan-300/45 hover:bg-cyan-900/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60`}
+    >
+      {content}
+      <span className="mt-0.5 inline-flex items-center gap-1 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-cyan-300/90">
+        {action.hint}
+        <span aria-hidden>↓</span>
+      </span>
+    </button>
   );
 }
 
@@ -391,6 +411,8 @@ export function NodeSummaryPanel({ personId, tree, className }: Props) {
   const vacancyTotalsLabel = vacancyReady
     ? formatVacancyTotals(vacancyReady.totals)
     : null;
+  // Tarjetas que el mapa dibuja para ESTE nodo: el indicador lleva a ellas.
+  const orbitCardsOnMap = buildOrbitRequisitionCards(vacancyState).length;
   const vacancyKpiLabel = vacancyReady?.includesDescendants
     ? "Total de la rama"
     : "Plazas solicitadas";
@@ -570,6 +592,18 @@ export function NodeSummaryPanel({ personId, tree, className }: Props) {
                       }
                       label={vacancyKpiLabel}
                       accent="blue"
+                      action={
+                        orbitCardsOnMap > 0
+                          ? {
+                              onActivate: () =>
+                                requestOrbitBlockFocus(personId),
+                              hint: "Ver en el mapa",
+                              ariaLabel: `${vacancyKpiLabel}: ${
+                                vacancyReady?.totals.positions ?? 0
+                              }. Ver las vacantes Orbit de este nodo en el mapa`,
+                            }
+                          : undefined
+                      }
                     />
                   )}
                 </div>
