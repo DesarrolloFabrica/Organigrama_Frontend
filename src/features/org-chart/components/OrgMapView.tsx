@@ -43,7 +43,10 @@ import {
 } from "../utils/orgMapLevelTheme";
 import { OrgMapOrbitRequisitionsNode } from "./OrgMapOrbitRequisitionsNode";
 import type { OrgMapOrbitRequisitionsNodeData } from "./OrgMapOrbitRequisitions";
-import { useOrbitRequisitionCards } from "../../../lib/react-query/hooks";
+import {
+  useOrbitRequisitionCards,
+  useOrbitRequisitionOwnerIds,
+} from "../../../lib/react-query/hooks";
 import { truncateTreeToMaxLevels } from "../utils/truncateOrgTreeLevels";
 import { RadarBackground } from "./RadarBackground";
 import { OrgMapSelectionProvider } from "../context/OrgMapSelectionContext";
@@ -161,6 +164,12 @@ function OrgMapViewCamera({
             ...full.children.map((c) => orgMapNodeKey(c)),
             orbitRequisitionsNodeId(parentId),
           ];
+        } else if (!orgNodeHasDirectReports(full)) {
+          // Sin equipo, solo con requisiciones propias: encuadre normal (la
+          // caja es pequeña y el acercamiento del hub la ampliaría de más).
+          targetIds = isRoot
+            ? [parentId, orbitRequisitionsNodeId(parentId)]
+            : [parentId];
         } else {
           targetIds = [parentId];
           fitPadding = 0.06;
@@ -798,6 +807,12 @@ export function OrgMapView({
   );
 
   /** Sólo abre el panel lateral; no confundir con expandir ramas del mapa. */
+  /*
+   * Personas con requisiciones de Orbit propias dentro de la rama de la raíz
+   * del lienzo: un hijo sin colaboradores pero con tarjetas puede expandirse.
+   */
+  const canvasOrbitOwnerIds = useOrbitRequisitionOwnerIds(layoutRoot.id);
+
   const handleOpenDetail = useCallback(
     (personId: string, relationId?: string | null) => {
       onSelectNode(personId, relationId);
@@ -839,8 +854,12 @@ export function OrgMapView({
           hasChildren &&
           shouldNavigateToTeamListPage(reportNode) &&
           Boolean(onExploreTeam);
+        const hasOrbitRequisitions = canvasOrbitOwnerIds.has(
+          orgNodeForView.id,
+        );
         const showMapExpand =
-          hasChildren && nodeTier !== "teamListPage";
+          (hasChildren && nodeTier !== "teamListPage") ||
+          (!hasChildren && hasOrbitRequisitions);
         const loadingChildren = loadingChildrenNodeId === node.id;
         const nodeCoordination = resolveNodeCoordinationContext(
           root,
@@ -904,6 +923,7 @@ export function OrgMapView({
             hasChildren,
             hasDeferredTeam,
             showMapExpand,
+            hasOrbitRequisitions,
             showTeamPageNavigate,
             loadingChildren,
             isCanvasRoot,
@@ -925,6 +945,7 @@ export function OrgMapView({
     },
     [
       expandedHubNodeId,
+      canvasOrbitOwnerIds,
       canvasRootIdentity,
       flowIdentity,
       graph.nodes,
@@ -949,11 +970,15 @@ export function OrgMapView({
    */
   const layoutRootKey = orgMapNodeKey(layoutRoot);
   const layoutRootFull = nodeById.get(layoutRootKey) ?? layoutRoot;
+  // Sin equipo, la raíz con requisiciones propias se expande solo para
+  // mostrarlas: la sección queda justo bajo su tarjeta.
+  const rootHasTeamRow = layoutRoot.children.length > 0;
   const showRootOrbitRequisitions =
     showRootChildren &&
     expandedHubForLayout == null &&
-    layoutRoot.children.length > 0 &&
-    shouldRenderHorizontalRow(layoutRootFull);
+    (rootHasTeamRow
+      ? shouldRenderHorizontalRow(layoutRootFull)
+      : !orgNodeHasDirectReports(layoutRootFull));
   const rootOrbitCards = useOrbitRequisitionCards(
     layoutRoot.id,
     showRootOrbitRequisitions,
@@ -968,7 +993,7 @@ export function OrgMapView({
       id: orbitRequisitionsNodeId(layoutRootKey),
       type: "orbitRequisitions",
       origin: [0.5, 0],
-      position: orbitRequisitionsNodePosition(),
+      position: orbitRequisitionsNodePosition(rootHasTeamRow),
       draggable: false,
       selectable: false,
       connectable: false,
@@ -990,6 +1015,7 @@ export function OrgMapView({
     layoutRoot.name,
     layoutRootFull,
     layoutRootKey,
+    rootHasTeamRow,
     rootOrbitCards,
     showRootOrbitRequisitions,
   ]);

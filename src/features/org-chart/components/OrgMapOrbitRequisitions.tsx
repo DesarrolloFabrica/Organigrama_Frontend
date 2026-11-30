@@ -144,10 +144,13 @@ export function OrgMapOrbitRequisitionsForNode({
   personId,
   leaderName,
   variant = "hub",
+  columns,
 }: {
   personId: string;
   leaderName: string;
   variant?: "hub" | "list";
+  /** Columnas fijas (p. ej. 1 en la tarjeta de un nodo sin equipo). */
+  columns?: number;
 }) {
   const cards = useOrbitRequisitionCards(personId);
   return (
@@ -155,6 +158,7 @@ export function OrgMapOrbitRequisitionsForNode({
       cards={cards}
       leaderName={leaderName}
       variant={variant}
+      columns={columns}
     />
   );
 }

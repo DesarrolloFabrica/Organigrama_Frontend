@@ -600,6 +600,36 @@ export interface OrgChartVacancy {
    * `null`/ausente: el área no corresponde a ninguna coordinación.
    */
   coordination?: OrgChartVacancyCoordination | null
+  /** Nodo de Organigrama dueño de la requisición (solo con `?personId=`). */
+  placement?: OrgChartVacancyPlacement
+  /**
+   * Respecto del nodo pedido: `direct` (su tarjeta), `descendant` (de un nodo
+   * de su rama) o `unresolved` (solo suma al total de la rama).
+   */
+  relation?: 'direct' | 'descendant' | 'unresolved'
+}
+
+/** Motivo por el que una requisición no tiene un nodo inequívoco. */
+export type OrgChartVacancyUnresolvedReason =
+  | 'school-without-node'
+  | 'school-ambiguous'
+  | 'multiple-heads'
+  | 'node-outside-branch'
+
+/**
+ * Ubicación de la requisición: el área delimita la rama y la escuela (o la
+ * escuela oficial del programa) ubica el nodo.
+ */
+export interface OrgChartVacancyPlacement {
+  status: 'placed' | 'unresolved' | 'unassigned'
+  /** Nodo dueño; null si no está ubicada. */
+  personId: string | null
+  /** Camino desde la cabeza de la coordinación (o la raíz) hasta el nodo. */
+  path: string[]
+  via: 'area' | 'school' | 'program-school' | 'direction' | null
+  reason: OrgChartVacancyUnresolvedReason | null
+  schoolId: string | null
+  candidateIds: string[]
 }
 
 /** Coordinación (o Dirección) de una requisición, según su área. */
@@ -621,10 +651,12 @@ export interface OrgChartVacancyListResponse {
  * - `coordination`: cabeza de coordinación (requisiciones de su área).
  * - `direction`: jefe de coordinaciones en la Dirección (Coordinación
  *   General): requisiciones de esas coordinaciones y de su área.
+ * - `branch`: nodo dentro de una coordinación (p. ej. la cabeza de una
+ *   escuela): requisiciones ubicadas en él o debajo de él.
  * - `none`: otro nodo; sin regla de asignación, el panel omite el bloque.
  */
 export interface OrgChartVacancyScope {
-  kind: 'global' | 'coordination' | 'direction' | 'none'
+  kind: 'global' | 'coordination' | 'direction' | 'branch' | 'none'
   personId: string
   areaName: string | null
 }

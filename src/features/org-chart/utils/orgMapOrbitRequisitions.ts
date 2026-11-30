@@ -54,15 +54,40 @@ function toCard(vacancy: OrgChartVacancy): OrbitRequisitionCardModel {
  * Tarjetas para el mapa a partir del MISMO estado que usa el resumen.
  *
  * Solo hay tarjetas cuando la respuesta corresponde al nodo actual (lo
- * garantiza `resolveNodeVacancyPanelState`), su alcance es una coordinación y
- * trae requisiciones. La raíz (alcance global), los nodos sin regla, la carga
- * y los errores no dibujan sección en el mapa.
+ * garantiza `resolveNodeVacancyPanelState`), su alcance es una coordinación o
+ * un nodo de su rama (p. ej. una escuela) y la requisición está ubicada en ESE
+ * nodo. Las de nodos de su rama se dibujan al abrir esos nodos; las sin
+ * ubicar solo suman al total. La raíz (alcance global), la Coordinación
+ * General, los nodos sin regla, la carga y los errores no dibujan sección.
  */
 export function buildOrbitRequisitionCards(
   state: NodeVacancyPanelState,
 ): OrbitRequisitionCardModel[] {
-  if (state.kind !== "ready" || state.scope.kind !== "coordination") return [];
-  return state.items.map(toCard);
+  if (
+    state.kind !== "ready" ||
+    (state.scope.kind !== "coordination" && state.scope.kind !== "branch")
+  ) {
+    return [];
+  }
+  return state.directItems.map(toCard);
+}
+
+/**
+ * Nodos con requisiciones propias según la respuesta de un nodo (su rama):
+ * deja abrir a un hijo que no tiene colaboradores pero sí tarjetas.
+ */
+export function collectOrbitRequisitionOwnerIds(
+  state: NodeVacancyPanelState,
+): ReadonlySet<string> {
+  const owners = new Set<string>();
+  if (state.kind !== "ready") return owners;
+  for (const item of state.items) {
+    const placement = item.placement;
+    if (placement?.status === "placed" && placement.personId) {
+      owners.add(placement.personId);
+    }
+  }
+  return owners;
 }
 
 /** «Y plazas solicitadas · X requisiciones» de las tarjetas visibles. */

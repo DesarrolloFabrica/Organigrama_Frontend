@@ -65,9 +65,29 @@ export type NodeVacancyPanelState =
   | {
       kind: "ready";
       scope: OrgChartVacancyScope;
+      /** Toda la rama del nodo (lo que suma el indicador). */
       items: OrgChartVacancy[];
       totals: VacancyTotals;
+      /** Requisiciones ubicadas en ESTE nodo: tarjetas y listado. */
+      directItems: OrgChartVacancy[];
+      directTotals: VacancyTotals;
+      /** Sin nodo inequívoco: suman a la rama, nunca son directas. */
+      unresolvedItems: OrgChartVacancy[];
+      /** El indicador incluye requisiciones de otros nodos («Total de la rama»). */
+      includesDescendants: boolean;
     };
+
+/**
+ * ¿La requisición es del nodo pedido? Sin `relation` (backend anterior) una
+ * coordinación conserva el comportamiento previo: todas son suyas.
+ */
+export function isDirectVacancy(
+  item: OrgChartVacancy,
+  scope: OrgChartVacancyScope,
+): boolean {
+  if (item.relation) return item.relation === "direct";
+  return scope.kind === "coordination";
+}
 
 /**
  * Estado del bloque de requisiciones para el nodo seleccionado.
@@ -95,10 +115,71 @@ export function resolveNodeVacancyPanelState(input: {
   if (!data || data.scope?.personId !== personId) return { kind: "loading" };
   if (data.scope.kind === "none") return { kind: "hidden" };
   const items = data.items ?? [];
+  const directItems = items.filter((item) => isDirectVacancy(item, data.scope));
+  const unresolvedItems = items.filter(
+    (item) => item.relation === "unresolved",
+  );
   return {
     kind: "ready",
     scope: data.scope,
     items,
     totals: summarizeVacancies(items),
+    directItems,
+    directTotals: summarizeVacancies(directItems),
+    unresolvedItems,
+    includesDescendants:
+      data.scope.kind === "global" ||
+      data.scope.kind === "direction" ||
+      directItems.length !== items.length,
   };
+}
+
+export type VacancyOwnerGroup = {
+  personId: string;
+  /** Nombre del nodo en el mapa; «Nodo <id>» si no está cargado. */
+  name: string;
+  totals: VacancyTotals;
+};
+
+/**
+ * Requisiciones de la rama ubicadas en otros nodos, agrupadas por nodo dueño
+ * (en el orden en que aparecen). Indica dónde abrir para ver sus tarjetas.
+ */
+export function groupVacanciesByOwner(
+  items: readonly OrgChartVacancy[],
+  names: ReadonlyMap<string, string>,
+): VacancyOwnerGroup[] {
+  const byOwner = new Map<string, OrgChartVacancy[]>();
+  for (const item of items) {
+    const owner = item.placement?.personId;
+    if (item.placement?.status !== "placed" || !owner) continue;
+    const list = byOwner.get(owner) ?? [];
+    list.push(item);
+    byOwner.set(owner, list);
+  }
+  return [...byOwner.entries()].map(([personId, list]) => ({
+    personId,
+    name: names.get(personId) ?? `Nodo ${personId}`,
+    totals: summarizeVacancies(list),
+  }));
+}
+
+/** Motivo legible de una requisición sin nodo inequívoco. */
+export function formatUnresolvedReason(item: OrgChartVacancy): string {
+  const placement = item.placement;
+  const school =
+    item.schoolName?.trim() ||
+    (placement?.schoolId ? `Escuela ${placement.schoolId}` : "Su escuela");
+  switch (placement?.reason) {
+    case "school-without-node":
+      return `${school}: sin nodo en esta rama`;
+    case "school-ambiguous":
+      return `${school}: varios nodos posibles (${placement.candidateIds.length})`;
+    case "multiple-heads":
+      return "Sin escuela y la coordinación tiene varias cabezas";
+    case "node-outside-branch":
+      return `${school}: su nodo está fuera de la rama`;
+    default:
+      return "Sin nodo identificado";
+  }
 }

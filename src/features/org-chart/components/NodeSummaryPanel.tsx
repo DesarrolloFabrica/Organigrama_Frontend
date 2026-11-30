@@ -10,7 +10,9 @@ import {
   type OrgSummaryItem,
 } from "../types";
 import {
+  formatUnresolvedReason,
   formatVacancyTotals,
+  groupVacanciesByOwner,
   resolveNodeVacancyPanelState,
 } from "../utils/orgChartNodeVacancies";
 import {
@@ -242,9 +244,12 @@ function VacancyCoordinationAvatar({
 function VacancyListRow({
   vacancy,
   badge,
+  note,
 }: {
   vacancy: OrgChartVacancy;
   badge: VacancyCoordinationBadge | null;
+  /** Motivo (p. ej. por qué no tiene un nodo inequívoco). */
+  note?: string;
 }) {
   const positionName = vacancy.positionName?.trim();
   const title = positionName ? `VACANTE — ${positionName}` : "VACANTE";
@@ -292,6 +297,15 @@ function VacancyListRow({
             title={detail}
           >
             {detail}
+          </p>
+        ) : null}
+        {note ? (
+          <p
+            className="mt-0.5 truncate text-[10px] font-semibold leading-tight text-amber-200/85"
+            title={note}
+            data-vacancy-note
+          >
+            {note}
           </p>
         ) : null}
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0 text-[10px] leading-none">
@@ -367,18 +381,53 @@ export function NodeSummaryPanel({ personId, tree, className }: Props) {
     isError: nodeVacancies.isError,
     error: nodeVacancies.error,
   });
-  const vacancyTotalsLabel =
-    vacancyState.kind === "ready"
-      ? formatVacancyTotals(vacancyState.totals)
-      : null;
-  const vacancyScopeLabel =
-    vacancyState.kind !== "ready"
-      ? null
-      : vacancyState.scope.kind === "coordination"
-        ? `Coordinación ${vacancyState.scope.areaName || "sin área"}`
-        : vacancyState.scope.kind === "direction"
+  const vacancyReady = vacancyState.kind === "ready" ? vacancyState : null;
+  // Coordinación o nodo de su rama (escuela): listado = tarjetas del mapa
+  // (requisiciones de ESTE nodo); el indicador suma toda la rama.
+  const isNodeScope =
+    vacancyReady != null &&
+    (vacancyReady.scope.kind === "coordination" ||
+      vacancyReady.scope.kind === "branch");
+  const vacancyTotalsLabel = vacancyReady
+    ? formatVacancyTotals(vacancyReady.totals)
+    : null;
+  const vacancyKpiLabel = vacancyReady?.includesDescendants
+    ? "Total de la rama"
+    : "Plazas solicitadas";
+  const vacancyScopeLabel = !vacancyReady
+    ? null
+    : vacancyReady.scope.kind === "coordination"
+      ? `Coordinación ${vacancyReady.scope.areaName || "sin área"}`
+      : vacancyReady.scope.kind === "branch"
+        ? `Rama en ${vacancyReady.scope.areaName || "su coordinación"}`
+        : vacancyReady.scope.kind === "direction"
           ? "Coordinaciones a cargo"
           : "Toda la institución";
+  // Nombres de los nodos de la rama (árbol del mapa y equipo directo).
+  const nodeNames = useMemo(() => {
+    const names = new Map<string, string>();
+    const visit = (node: OrgNode) => {
+      if (!names.has(node.id)) names.set(node.id, node.name);
+      for (const child of node.children ?? []) visit(child);
+    };
+    if (tree) visit(tree);
+    for (const item of data?.areas ?? []) {
+      if (!names.has(item.id)) names.set(item.id, item.name);
+    }
+    return names;
+  }, [tree, data]);
+  // Requisiciones de la rama ubicadas en otros nodos, agrupadas por nodo.
+  const branchOwners = isNodeScope
+    ? groupVacanciesByOwner(
+        (vacancyReady?.items ?? []).filter(
+          (item) => item.relation === "descendant",
+        ),
+        nodeNames,
+      )
+    : [];
+  const unresolvedVacancies = isNodeScope
+    ? (vacancyReady?.unresolvedItems ?? [])
+    : [];
   // Emblema de la coordinación de cada requisición, con el resolver del mapa.
   const emblemIndex = useMemo(
     () =>
@@ -389,13 +438,12 @@ export function NodeSummaryPanel({ personId, tree, className }: Props) {
     [tree, data],
   );
   // Con varias coordinaciones (raíz, Coordinación General) se agrupan.
-  const vacancyRows =
-    vacancyState.kind !== "ready"
-      ? []
-      : (vacancyState.scope.kind === "coordination"
-          ? vacancyState.items
-          : sortVacanciesByCoordination(vacancyState.items, emblemIndex)
-        ).map((vacancy) => ({
+  const vacancyRows = !vacancyReady
+    ? []
+    : (isNodeScope
+        ? vacancyReady.directItems
+        : sortVacanciesByCoordination(vacancyReady.items, emblemIndex)
+      ).map((vacancy) => ({
           vacancy,
           badge: resolveVacancyCoordinationBadge(vacancy, emblemIndex),
         }));
@@ -520,7 +568,7 @@ export function NodeSummaryPanel({ personId, tree, className }: Props) {
                             ? "…"
                             : "—"
                       }
-                      label="Plazas solicitadas"
+                      label={vacancyKpiLabel}
                       accent="blue"
                     />
                   )}
@@ -554,13 +602,29 @@ export function NodeSummaryPanel({ personId, tree, className }: Props) {
                       <h3 className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
                         Requisiciones de Orbit
                       </h3>
-                      <p className="mt-0.5 text-[10px] text-slate-400">
-                        {vacancyState.kind === "ready"
-                          ? `${vacancyScopeLabel} · ${vacancyTotalsLabel}`
+                      <p
+                        className="mt-0.5 text-[10px] text-slate-400"
+                        data-vacancy-scope-line
+                      >
+                        {vacancyReady
+                          ? `${vacancyScopeLabel} · ${
+                              vacancyReady.includesDescendants
+                                ? "Total de la rama: "
+                                : ""
+                            }${vacancyTotalsLabel}`
                           : vacancyState.kind === "loading"
                             ? "Cargando…"
                             : "No disponible"}
                       </p>
+                      {isNodeScope && vacancyReady?.includesDescendants ? (
+                        <p
+                          className="mt-0.5 text-[10px] font-semibold text-slate-300"
+                          data-vacancy-direct-line
+                        >
+                          En este nodo:{" "}
+                          {formatVacancyTotals(vacancyReady.directTotals)}
+                        </p>
+                      ) : null}
                     </div>
                     {vacancyState.kind === "error" ? (
                       <p
@@ -569,8 +633,7 @@ export function NodeSummaryPanel({ personId, tree, className }: Props) {
                       >
                         No se pudieron cargar las requisiciones.
                       </p>
-                    ) : vacancyState.kind === "ready" &&
-                      vacancyState.items.length > 0 ? (
+                    ) : vacancyRows.length > 0 ? (
                       <ul className="flex flex-col gap-1.5 px-3 py-2">
                         {vacancyRows.map(({ vacancy, badge }) => (
                           <VacancyListRow
@@ -580,10 +643,52 @@ export function NodeSummaryPanel({ personId, tree, className }: Props) {
                           />
                         ))}
                       </ul>
-                    ) : vacancyState.kind === "ready" ? (
+                    ) : vacancyReady ? (
                       <p className="px-5 py-4 text-center text-xs text-slate-400">
-                        No hay requisiciones enviadas
+                        {isNodeScope && vacancyReady.items.length > 0
+                          ? "No hay requisiciones ubicadas en este nodo"
+                          : "No hay requisiciones enviadas"}
                       </p>
+                    ) : null}
+                    {branchOwners.length > 0 ? (
+                      <div className="px-4 pb-2" data-vacancy-branch-owners>
+                        <h4 className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                          En nodos de la rama
+                        </h4>
+                        <ul className="mt-1 flex flex-col gap-0.5">
+                          {branchOwners.map((owner) => (
+                            <li
+                              key={owner.personId}
+                              className="flex items-baseline justify-between gap-2 text-[10px] text-slate-300"
+                              data-owner-id={owner.personId}
+                            >
+                              <span className="truncate" title={owner.name}>
+                                {owner.name}
+                              </span>
+                              <span className="shrink-0 tabular-nums text-slate-400">
+                                {formatVacancyTotals(owner.totals)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    {unresolvedVacancies.length > 0 ? (
+                      <div className="pb-2" data-vacancy-unresolved>
+                        <h4 className="px-4 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-amber-200/70">
+                          Sin nodo identificado (solo en el total)
+                        </h4>
+                        <ul className="flex flex-col gap-1.5 px-3 py-1.5">
+                          {unresolvedVacancies.map((vacancy) => (
+                            <VacancyListRow
+                              key={vacancy.id}
+                              vacancy={vacancy}
+                              badge={null}
+                              note={formatUnresolvedReason(vacancy)}
+                            />
+                          ))}
+                        </ul>
+                      </div>
                     ) : null}
                   </>
                 )}

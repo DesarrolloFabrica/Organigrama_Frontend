@@ -16,6 +16,8 @@ type Props = {
   onOpenDetail: (id: string, relationId?: string | null) => void;
   onExploreTeam?: (nodeId: string, relationId?: string | null) => void;
   stopMouse: (e: MouseEvent) => void;
+  /** Integrantes con requisiciones de Orbit propias (pueden abrirse). */
+  orbitOwnerIds?: ReadonlySet<string>;
 };
 
 /**
@@ -30,6 +32,7 @@ export function OrgMapExpandedTeamPanel({
   onOpenDetail,
   onExploreTeam,
   stopMouse,
+  orbitOwnerIds,
 }: Props) {
   if (members.length === 0) {
     return null;
@@ -56,6 +59,7 @@ export function OrgMapExpandedTeamPanel({
             onOpenDetail={onOpenDetail}
             onExploreTeam={onExploreTeam}
             stopMouse={stopMouse}
+            hasOrbitRequisitions={orbitOwnerIds?.has(m.id) ?? false}
           />
         ))}
       </div>

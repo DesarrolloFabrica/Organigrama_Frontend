@@ -21,6 +21,7 @@ import { AssignmentStatusBadge } from "./AssignmentStatusBadge";
 import { WorkforceEventBadge } from "./WorkforceEventBadge";
 import { OrgMapTeamMemberMiniCard } from "./OrgMapTeamMemberMiniCard";
 import { OrgMapOrbitRequisitionsForNode } from "./OrgMapOrbitRequisitions";
+import { useOrbitRequisitionOwnerIds } from "../../../lib/react-query/hooks";
 import { RadarBackground } from "./RadarBackground";
 import { useOrgPerfLite } from "../context/OrgPerfLiteContext";
 import { resolveCoordinationEmblem } from "../config/coordinationEmblems";
@@ -102,6 +103,8 @@ export function TeamScrollListView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [gridColumns, setGridColumns] = useState(resolveGridColumns);
   const { reportMetrics } = useOrgPerfLite();
+  // Integrantes con requisiciones de Orbit propias (pueden abrirse).
+  const orbitOwnerIds = useOrbitRequisitionOwnerIds(leader.id);
 
   useEffect(() => {
     reportMetrics("team-scroll-list", {
@@ -276,6 +279,7 @@ export function TeamScrollListView({
                             onOpenDetail={onSelectPerson}
                             onExploreTeam={onExploreTeam}
                             stopMouse={stopMouse}
+                            hasOrbitRequisitions={orbitOwnerIds.has(member.id)}
                           />
                         ))}
                       </div>

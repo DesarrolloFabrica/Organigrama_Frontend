@@ -21,6 +21,11 @@ export type OrgMapNodeInteractiveData = OrgMapNodeData & {
   hasDeferredTeam: boolean
   /** Mostrar expandir/colapsar en mapa (no aplica en frontera con equipo diferido ni equipos >15). */
   showMapExpand: boolean
+  /**
+   * Tiene requisiciones de Orbit propias (según la rama de la raíz del
+   * lienzo): se puede expandir aunque no tenga colaboradores.
+   */
+  hasOrbitRequisitions?: boolean
   /** Navegar a vista de lista (/org/team/:id) para equipos >15 reportes directos. */
   showTeamPageNavigate: boolean
   /** Raíz del subárbol actual en el lienzo. */
@@ -95,10 +100,16 @@ export function orbitRequisitionsNodeId(rootKey: string): string {
 /**
  * Posición (centro horizontal, borde superior) de la sección de Orbit bajo la
  * fila de reportes directos de la raíz. El mapa solo tiene dos filas de nodos,
- * así que debajo de la fila 2 no hay otros nodos con los que solaparse.
+ * así que debajo de la fila 2 no hay otros nodos con los que solaparse. Si la
+ * raíz no tiene equipo, la sección va justo debajo de su tarjeta.
  */
-export function orbitRequisitionsNodePosition(): { x: number; y: number } {
-  return { x: 0, y: VERTICAL_SPACING + ROW2_CARD_RESERVED_PX }
+export function orbitRequisitionsNodePosition(
+  hasTeamRow = true,
+): { x: number; y: number } {
+  return {
+    x: 0,
+    y: hasTeamRow ? VERTICAL_SPACING + ROW2_CARD_RESERVED_PX : VERTICAL_SPACING,
+  }
 }
 
 /** Máximo ancho reservado en layout para la card hub expandida (coherente con CSS). */

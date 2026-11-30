@@ -42,6 +42,11 @@ type Props = {
   onOpenDetail: (id: string, relationId?: string | null) => void;
   onExploreTeam?: (nodeId: string, relationId?: string | null) => void;
   stopMouse: (e: MouseEvent) => void;
+  /**
+   * Tiene requisiciones de Orbit propias: puede abrirse («Ver equipo») aunque
+   * no tenga colaboradores a cargo.
+   */
+  hasOrbitRequisitions?: boolean;
 };
 
 function IconTeamBranch({ className }: { className?: string }) {
@@ -95,6 +100,7 @@ function OrgMapTeamMemberMiniCardComponent({
   onOpenDetail,
   onExploreTeam,
   stopMouse,
+  hasOrbitRequisitions = false,
 }: Props) {
   const { selectedPersonId } = useOrgMapSelection();
   const flowIdentity = useFlowAreaIdentity();
@@ -116,7 +122,7 @@ function OrgMapTeamMemberMiniCardComponent({
   const showExploreTeam =
     !isVacancy &&
     Boolean(onExploreTeam) &&
-    shouldOfferTeamExplorationLink(member);
+    (shouldOfferTeamExplorationLink(member) || hasOrbitRequisitions);
   const { visualLevel } = resolveOrgMapTheme(member, memberLayoutDepth);
   const levelCss = orgMapNodeThemeToCssVars(member, memberLayoutDepth);
   const cardStyle = coordinationIdentity

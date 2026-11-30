@@ -4,6 +4,7 @@ import type { NodeProps } from "@xyflow/react";
 import { Handle, Position, useUpdateNodeInternals } from "@xyflow/react";
 
 import { useFlowAreaIdentity } from "../../../contexts/RouteTransitionContext";
+import { useOrbitRequisitionOwnerIds } from "../../../lib/react-query/hooks";
 import {
   formatRoleLabel,
   orgNodeHasDirectReports,
@@ -116,6 +117,16 @@ function OrgMapNodeComponent({ id, data }: NodeProps) {
   const internalTeamMembers = typedData.internalTeamMembers ?? [];
 
   const showTeamHub = isExpanded && internalTeamMembers.length > 0;
+  // Sin colaboradores pero con requisiciones propias: al expandir se abre la
+  // misma caja solo con sus tarjetas (en la raíz del lienzo las dibuja el nodo
+  // de requisiciones bajo la tarjeta).
+  const showOrbitOnlyHub =
+    isExpanded &&
+    !showTeamHub &&
+    !typedData.isCanvasRoot &&
+    typedData.hasOrbitRequisitions === true;
+  // Integrantes del hub con requisiciones propias (pueden abrirse).
+  const orbitOwnerIds = useOrbitRequisitionOwnerIds(node.id, showTeamHub);
 
   // Una vacante con reportes directos puede expandirse/navegar igual que una
   // persona; solo se diferencia por badge y estilo, no por capacidad de explorar.
@@ -131,7 +142,14 @@ function OrgMapNodeComponent({ id, data }: NodeProps) {
 
   useLayoutEffect(() => {
     updateNodeInternals(id);
-  }, [id, isExpanded, internalTeamMembers.length, showTeamHub, updateNodeInternals]);
+  }, [
+    id,
+    isExpanded,
+    internalTeamMembers.length,
+    showTeamHub,
+    showOrbitOnlyHub,
+    updateNodeInternals,
+  ]);
 
   const stopMouse = (e: MouseEvent) => {
     e.stopPropagation();
@@ -394,7 +412,7 @@ function OrgMapNodeComponent({ id, data }: NodeProps) {
         ) : null}
       </div>
 
-      {showTeamHub ? (
+      {showTeamHub || showOrbitOnlyHub ? (
         <div className="org-map-holo__team-shell relative z-1 mt-3 w-full min-w-0 px-0.5 pb-1">
           <OrgMapExpandedTeamPanel
             leaderName={node.name}
@@ -408,11 +426,13 @@ function OrgMapNodeComponent({ id, data }: NodeProps) {
             onOpenDetail={typedData.onOpenDetail}
             onExploreTeam={typedData.onExploreTeam}
             stopMouse={stopMouse}
+            orbitOwnerIds={orbitOwnerIds}
           />
-          {/* Requisiciones de Orbit de la coordinación, bajo su equipo. */}
+          {/* Requisiciones de Orbit ubicadas en ESTE nodo, bajo su equipo. */}
           <OrgMapOrbitRequisitionsForNode
             personId={node.id}
             leaderName={node.name}
+            columns={showOrbitOnlyHub ? 1 : undefined}
           />
         </div>
       ) : null}
@@ -441,6 +461,8 @@ function orgMapNodePropsAreEqual(prev: NodeProps, next: NodeProps): boolean {
   if (prevData.directReportsTotal !== nextData.directReportsTotal) return false;
   if (prevData.visualLevel !== nextData.visualLevel) return false;
   if (prevData.showMapExpand !== nextData.showMapExpand) return false;
+  if (prevData.hasOrbitRequisitions !== nextData.hasOrbitRequisitions)
+    return false;
   if (prevData.showTeamPageNavigate !== nextData.showTeamPageNavigate) return false;
   if (prevData.isCanvasRoot !== nextData.isCanvasRoot) return false;
   if (prevData.canvasRootIdentity !== nextData.canvasRootIdentity) return false;
