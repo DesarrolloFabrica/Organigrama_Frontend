@@ -629,6 +629,8 @@ export interface OrgChartVacancyPlacement {
   via: 'area' | 'school' | 'program-school' | 'direction' | null
   reason: OrgChartVacancyUnresolvedReason | null
   schoolId: string | null
+  /** Nombre oficial de la escuela usada (también la del programa). */
+  schoolName?: string | null
   candidateIds: string[]
 }
 

@@ -7,7 +7,9 @@ import type {
 } from "../types";
 import {
   formatUnresolvedReason,
-  groupVacanciesByOwner,
+  formatUnitName,
+  groupBranchVacanciesByUnit,
+  resolveVacancyUnitName,
   resolveNodeVacancyPanelState,
 } from "./orgChartNodeVacancies";
 import {
@@ -64,7 +66,9 @@ function vacancy(
 const HEAD_ITEMS = [
   vacancy(9904, 1, "direct", placed("900165", ["900165"])),
   vacancy(9911, 1, "descendant", placed("900166", ["900165", "900166"])),
-  vacancy(9913, 3, "descendant", placed("900170", ["900165", "900170"])),
+  vacancy(9913, 3, "descendant", placed("900170", ["900165", "900170"]), {
+    schoolName: "DISEÑO",
+  }),
   vacancy(9914, 1, "unresolved", UNRESOLVED, {
     schoolName: "Escuela QA Negocios",
   }),
@@ -158,23 +162,59 @@ describe("dueños y motivos", () => {
     expect([...owners].sort()).toEqual(["900165", "900166", "900170"]);
   });
 
-  it("agrupa por nodo dueño con su nombre", () => {
-    const groups = groupVacanciesByOwner(
-      HEAD_ITEMS.filter((i) => i.relation === "descendant"),
-      new Map([["900166", "Escuela Ingenierías QA"]]),
-    );
-    expect(groups).toEqual([
-      {
-        personId: "900166",
-        name: "Escuela Ingenierías QA",
-        totals: { requisitions: 1, positions: 1 },
-      },
-      {
-        personId: "900170",
-        name: "Nodo 900170",
-        totals: { requisitions: 1, positions: 3 },
-      },
+  it("agrupa la rama por unidad: propia, escuelas y sin ubicar, una vez cada una", () => {
+    const state = stateOf(response("900165", "coordination", HEAD_ITEMS));
+    if (state.kind !== "ready") throw new Error("estado");
+    const nodes: Record<string, { name: string; school?: { name: string }; area?: { name: string } }> = {
+      "900165": { name: "Persona 165", area: { name: "OPERACION ACADEMICA QA" } },
+      "900166": { name: "Persona 166", school: { name: "Escuela QA Ingenierías" } },
+    };
+    const groups = groupBranchVacanciesByUnit(state, (id) => nodes[id]);
+    expect(
+      groups.map((g) => [g.kind, g.key, g.unitName, g.items.map((i) => i.id), g.totals.positions]),
+    ).toEqual([
+      ["own", "900165", "Operacion Academica QA", [9904], 1],
+      ["descendant", "900166", "Escuela QA Ingenierías", [9911], 1],
+      // 900170 sin cargar en el árbol: nombre de la requisición que resolvió la API.
+      ["descendant", "900170", "Escuela Diseño", [9913], 3],
+      ["unresolved", "unresolved", "Sin ubicar", [9914], 1],
     ]);
+    const all = groups.flatMap((g) => g.items.map((i) => i.id));
+    expect(new Set(all).size).toBe(HEAD_ITEMS.length);
+  });
+
+  it("un padre solo con requisiciones de sus escuelas no tiene grupo propio", () => {
+    const items = HEAD_ITEMS.filter((i) => i.relation === "descendant");
+    const state = stateOf(response("1077", "coordination", items));
+    if (state.kind !== "ready") throw new Error("estado");
+    const groups = groupBranchVacanciesByUnit(state, () => null);
+    expect(groups.map((g) => g.kind)).toEqual(["descendant", "descendant"]);
+    expect(state.includesDescendants).toBe(true);
+  });
+
+  it("nombra la unidad con la escuela del nodo y, si no fue por escuela, con su área", () => {
+    const bySchool = [vacancy(178, 1, "descendant", placed("601", ["1077", "601"]), { schoolName: "INGENIERIA" })];
+    expect(resolveVacancyUnitName("601", bySchool, { name: "Persona", school: { name: "INGENIERIA" } })).toBe(
+      "Escuela Ingenieria",
+    );
+    const byArea = [
+      vacancy(176, 1, "direct", { ...placed("1081", ["1081"]), via: "area" }, { areaName: "ESPECIALIZACIONES" }),
+    ];
+    expect(resolveVacancyUnitName("1081", byArea, null)).toBe("Especializaciones");
+    // Solo con programa: el nombre de la escuela que resolvió la API.
+    const byProgram = [
+      vacancy(9911, 1, "descendant", { ...placed("900166", ["900165", "900166"]), via: "program-school", schoolName: "Escuela QA Ingenierías" }),
+    ];
+    expect(resolveVacancyUnitName("900166", byProgram, { name: "Persona", school: null })).toBe("Escuela QA Ingenierías");
+    expect(resolveVacancyUnitName("9", [vacancy(1, 1, "direct", { ...placed("9", ["9"]), via: null })], null)).toBe(
+      "Nodo 9",
+    );
+  });
+
+  it("formato de nombre: mayúsculas a título; mixto se respeta", () => {
+    expect(formatUnitName("OPERACION  ACADEMICA")).toBe("Operacion Academica");
+    expect(formatUnitName("TRANSFORMACIÓN DE NEGOCIOS Y ARTES")).toBe("Transformación de Negocios y Artes");
+    expect(formatUnitName("Escuela QA Bellas Artes")).toBe("Escuela QA Bellas Artes");
   });
 
   it("explica por qué una requisición no tiene nodo", () => {

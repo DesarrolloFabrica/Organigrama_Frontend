@@ -134,34 +134,145 @@ export function resolveNodeVacancyPanelState(input: {
   };
 }
 
-export type VacancyOwnerGroup = {
-  personId: string;
-  /** Nombre del nodo en el mapa; «Nodo <id>» si no está cargado. */
-  name: string;
+/** Palabras que van en minúscula dentro de un nombre propio en español. */
+const LOWERCASE_WORDS = new Set([
+  "a", "al", "de", "del", "e", "el", "en", "la", "las", "lo", "los", "o", "para", "por", "su", "u", "un", "y",
+]);
+
+/**
+ * Nombre oficial para un encabezado: si viene todo en mayúsculas (catálogo
+ * institucional) pasa a formato título (siglas de dos letras en mayúsculas); si ya trae mayúsculas y minúsculas,
+ * se respeta tal cual. No agrega ni quita tildes.
+ */
+export function formatUnitName(raw: string): string {
+  const name = raw.replace(/\s+/g, " ").trim();
+  if (!name || name !== name.toUpperCase()) return name;
+  return name
+    .toLowerCase()
+    .split(" ")
+    .map((word, index) => {
+      if (index > 0 && LOWERCASE_WORDS.has(word)) return word;
+      // Siglas de dos letras (QA, TI): en mayúsculas.
+      if (word.length === 2 && !LOWERCASE_WORDS.has(word)) return word.toUpperCase();
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(" ");
+}
+
+/** Datos organizacionales del nodo dueño que nombran su unidad. */
+export type VacancyUnitNode = {
+  name?: string | null;
+  school?: { name?: string | null } | null;
+  area?: { name?: string | null } | null;
+};
+
+/**
+ * Nombre de la unidad (escuela o coordinación) de un nodo dueño. Si sus
+ * requisiciones se ubicaron por escuela, es la escuela del nodo; si no (por
+ * área o como cabeza), su área. Primero los datos del nodo en el árbol; si el
+ * nodo no está cargado, los de la requisición que resolvió la API.
+ */
+export function resolveVacancyUnitName(
+  personId: string,
+  items: readonly OrgChartVacancy[],
+  node: VacancyUnitNode | null | undefined,
+): string {
+  const bySchool = items.some(
+    (item) =>
+      item.placement?.via === "school" ||
+      item.placement?.via === "program-school",
+  );
+  if (bySchool) {
+    const school =
+      node?.school?.name?.trim() ||
+      items.find((item) => item.placement?.schoolName?.trim())?.placement
+        ?.schoolName?.trim() ||
+      items.find((item) => item.schoolName?.trim())?.schoolName?.trim();
+    if (school) {
+      const name = formatUnitName(school);
+      return /^escuela\b/i.test(name) ? name : `Escuela ${name}`;
+    }
+  }
+  const area =
+    node?.area?.name?.trim() ||
+    items.find((item) => item.coordination?.areaName?.trim())?.coordination
+      ?.areaName ||
+    items.find((item) => item.areaName?.trim())?.areaName;
+  if (area?.trim()) return formatUnitName(area);
+  return node?.name?.trim() || `Nodo ${personId}`;
+}
+
+export type VacancyUnitGroup = {
+  /** ID del nodo dueño, o `unresolved`. */
+  key: string;
+  kind: "own" | "descendant" | "unresolved";
+  personId: string | null;
+  unitName: string;
+  items: OrgChartVacancy[];
   totals: VacancyTotals;
 };
 
 /**
- * Requisiciones de la rama ubicadas en otros nodos, agrupadas por nodo dueño
- * (en el orden en que aparecen). Indica dónde abrir para ver sus tarjetas.
+ * Requisiciones de la rama de un nodo agrupadas por la unidad donde están
+ * ubicadas (ID del nodo dueño): primero las del propio nodo, luego cada nodo
+ * de la rama en el orden de la respuesta y al final las «Sin ubicar». Cada
+ * requisición aparece en un solo grupo.
  */
-export function groupVacanciesByOwner(
-  items: readonly OrgChartVacancy[],
-  names: ReadonlyMap<string, string>,
-): VacancyOwnerGroup[] {
+export function groupBranchVacanciesByUnit(
+  state: Extract<NodeVacancyPanelState, { kind: "ready" }>,
+  nodeOf: (personId: string) => VacancyUnitNode | null | undefined,
+): VacancyUnitGroup[] {
+  const ownId = state.scope.personId;
+  const ownIds = new Set(state.directItems.map((item) => item.id));
   const byOwner = new Map<string, OrgChartVacancy[]>();
-  for (const item of items) {
+  const unresolved: OrgChartVacancy[] = [];
+  for (const item of state.items) {
+    if (ownIds.has(item.id)) continue;
     const owner = item.placement?.personId;
-    if (item.placement?.status !== "placed" || !owner) continue;
+    if (
+      item.relation === "unresolved" ||
+      item.placement?.status !== "placed" ||
+      !owner
+    ) {
+      unresolved.push(item);
+      continue;
+    }
     const list = byOwner.get(owner) ?? [];
     list.push(item);
     byOwner.set(owner, list);
   }
-  return [...byOwner.entries()].map(([personId, list]) => ({
-    personId,
-    name: names.get(personId) ?? `Nodo ${personId}`,
-    totals: summarizeVacancies(list),
-  }));
+  const groups: VacancyUnitGroup[] = [];
+  if (state.directItems.length > 0) {
+    groups.push({
+      key: ownId,
+      kind: "own",
+      personId: ownId,
+      unitName: resolveVacancyUnitName(ownId, state.directItems, nodeOf(ownId)),
+      items: state.directItems,
+      totals: state.directTotals,
+    });
+  }
+  for (const [personId, list] of byOwner) {
+    groups.push({
+      key: personId,
+      kind: "descendant",
+      personId,
+      unitName: resolveVacancyUnitName(personId, list, nodeOf(personId)),
+      items: list,
+      totals: summarizeVacancies(list),
+    });
+  }
+  if (unresolved.length > 0) {
+    groups.push({
+      key: "unresolved",
+      kind: "unresolved",
+      personId: null,
+      unitName: "Sin ubicar",
+      items: unresolved,
+      totals: summarizeVacancies(unresolved),
+    });
+  }
+  return groups;
 }
 
 /** Motivo legible de una requisición sin nodo inequívoco. */
@@ -169,6 +280,7 @@ export function formatUnresolvedReason(item: OrgChartVacancy): string {
   const placement = item.placement;
   const school =
     item.schoolName?.trim() ||
+    placement?.schoolName?.trim() ||
     (placement?.schoolId ? `Escuela ${placement.schoolId}` : "Su escuela");
   switch (placement?.reason) {
     case "school-without-node":
