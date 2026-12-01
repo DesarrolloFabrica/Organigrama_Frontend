@@ -180,3 +180,80 @@ describe("posición duplicada de la misma persona", () => {
     expect(asAnalystsLead?.managerIdentity?.label).toBe("Fábrica y Desarrollo");
   });
 });
+
+describe("Operación Académica (1077)", () => {
+  const school = {
+    id: "oa-member",
+    name: "Integrante de Operación Académica",
+    nodeKind: "person",
+    role: { name: "Analista académico" },
+    children: [],
+  } as unknown as OrgNode;
+  const academicOperations = {
+    id: "1077",
+    name: "Coordinación de Operación Académica",
+    nodeKind: "person",
+    role: { name: "COORDINADOR DE OPERACIÓN ACADEMICA" },
+    children: [school],
+  } as unknown as OrgNode;
+  const generalLead = {
+    id: "1082",
+    name: "RAUL VALENCIA CIFUENTES",
+    nodeKind: "person",
+    role: { name: "Coordinador general" },
+    children: [academicOperations],
+  } as unknown as OrgNode;
+
+  it.each([
+    "COORDINADOR DE OPERACIÓN ACADEMICA",
+    "Coordinador de Operación Académica",
+    "COODINADOR OPERATIVO ACADEMICO",
+  ])("asigna el lobo de Operación Académica con el cargo «%s»", (roleName) => {
+    const emblem = resolveCoordinationEmblem({
+      id: "1077",
+      name: "Coordinación de Operación Académica",
+      nodeKind: "person",
+      role: { name: roleName },
+    } as Parameters<typeof resolveCoordinationEmblem>[0]);
+
+    expect(emblem).toMatchObject({
+      label: "Operación Académica",
+      glowColor: "96 210 255",
+      placement: "watermark",
+    });
+    expect(emblem?.icon).toMatch(/Operaci(ó|%C3%B3|o)n/);
+  });
+
+  it("no asigna el emblema a otra persona con el mismo cargo", () => {
+    const emblem = resolveCoordinationEmblem({
+      id: "9999",
+      name: "Otra persona",
+      nodeKind: "person",
+      role: { name: "COORDINADOR DE OPERACIÓN ACADEMICA" },
+    } as Parameters<typeof resolveCoordinationEmblem>[0]);
+
+    expect(emblem).toBeNull();
+  });
+
+  it("reemplaza la identidad heredada de Coordinación General", () => {
+    const context = resolveNodeCoordinationContext(generalLead, "1077");
+
+    expect(context?.identity?.label).toBe("Operación Académica");
+    expect(context?.managerIdentity?.label).toBe("Coordinación General");
+  });
+
+  it("hereda el lobo a los equipos descendientes", () => {
+    const fromGeneral = resolveNodeCoordinationContext(
+      generalLead,
+      "oa-member",
+    );
+    const fromOwnPage = resolveNodeCoordinationContext(
+      academicOperations,
+      "oa-member",
+    );
+
+    expect(fromGeneral?.identity?.label).toBe("Operación Académica");
+    expect(fromGeneral?.managerIdentity?.label).toBe("Operación Académica");
+    expect(fromOwnPage?.identity?.label).toBe("Operación Académica");
+  });
+});

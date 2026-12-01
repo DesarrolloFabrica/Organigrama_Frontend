@@ -193,6 +193,22 @@ function normalizePersonName(name: string): string {
 }
 
 /**
+ * Cargo de la cabeza de Operación Académica. El catálogo `core.role` (id 9) se
+ * llamaba «COODINADOR OPERATIVO ACADEMICO» y desde el 8-sep-2026 se llama
+ * «COORDINADOR DE OPERACIÓN ACADEMICA»; se aceptan ambos, sin tildes.
+ */
+function isAcademicOperationsCoordinatorRole(
+  roleName: string | null | undefined,
+): boolean {
+  const role = normalizePersonName(roleName ?? "");
+  return (
+    (role.includes("COODINADOR") || role.includes("COORDINADOR")) &&
+    (role.includes("OPERATIVO ACADEMICO") ||
+      role.includes("OPERACION ACADEMICA"))
+  );
+}
+
+/**
  * Identidad visual de una posición concreta (p. ej. la misma persona en un
  * segundo cargo). Se resuelve antes que el emblema por persona/id.
  */
@@ -266,8 +282,7 @@ export function resolveCoordinationEmblem(
 
   if (
     node.id === "1077" &&
-    (roleName.includes("COODINADOR") || roleName.includes("COORDINADOR")) &&
-    roleName.includes("OPERATIVO ACADEMICO")
+    isAcademicOperationsCoordinatorRole(node.role?.name)
   ) {
     return COORDINATION_EMBLEMS.academicOperations;
   }
