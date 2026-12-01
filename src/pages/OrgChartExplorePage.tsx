@@ -7,6 +7,10 @@ import {
   useFlowAreaIdentity,
   useHoldRouteTransition,
 } from "../contexts/RouteTransitionContext";
+import {
+  readRouteFlowIdentity,
+  withRouteFlowIdentity,
+} from "../contexts/routeFlowIdentity";
 import { type OrgNode, countPeopleUnder } from "../features/org-chart/types";
 import { findNodeInTree } from "../features/org-chart/utils/findNodeInTree";
 import { mergeChildrenIntoTree } from "../features/org-chart/utils/mergeChildrenIntoTree";
@@ -58,6 +62,8 @@ function OrgChartExploreBody({ personId, relationId }: ExploreBodyProps) {
   const flowIdentity = useFlowAreaIdentity();
   const location = useLocation();
   const teamNavState = readOrgTeamNavState(location.state);
+  /** Identidad del ancestro con la que se abrió esta ruta; `undefined` si no vino ninguna. */
+  const routeInheritedIdentity = readRouteFlowIdentity(location.state);
   const queryClient = useQueryClient();
   const versionId = useOrgChartVersionQueryId();
   const scopeVersionId = useOrgChartScopeVersionQueryId();
@@ -107,10 +113,11 @@ function OrgChartExploreBody({ personId, relationId }: ExploreBodyProps) {
       tree.id,
       tree.relation_id,
     );
-    if (centralCoordination?.identity) {
-      activateFlowIdentity(centralCoordination.identity);
-    }
-  }, [activateFlowIdentity, personId, relationId, tree]);
+    // Propia → heredada del ancestro (llega con la ruta) → institucional.
+    activateFlowIdentity(
+      centralCoordination?.identity ?? routeInheritedIdentity ?? null,
+    );
+  }, [activateFlowIdentity, personId, relationId, routeInheritedIdentity, tree]);
 
   const selectedTreeNode =
     tree && selectedPersonId
@@ -173,11 +180,14 @@ function OrgChartExploreBody({ personId, relationId }: ExploreBodyProps) {
       });
       void beginRouteTransition(selectedIdentity).then(() => {
         navigate(buildTeamExplorePath(id, childRelationId), {
-          state: buildTeamExploreNavState({
-            currentPersonId: personId,
-            navState: teamNavState,
-            currentIdentity,
-          }),
+          state: withRouteFlowIdentity(
+            buildTeamExploreNavState({
+              currentPersonId: personId,
+              navState: teamNavState,
+              currentIdentity,
+            }),
+            selectedIdentity,
+          ),
         });
       });
     },
@@ -198,24 +208,16 @@ function OrgChartExploreBody({ personId, relationId }: ExploreBodyProps) {
     const { path, state, backgroundIdentity } = resolveTeamBackNavigation({
       navState: teamNavState,
     });
-    const nextIdentity =
-      backgroundIdentity !== undefined
-        ? backgroundIdentity
-        : path === "/org"
-          ? null
-          : flowIdentity;
+    // Sin paleta registrada, la vista destino resuelve la suya (propia o
+    // institucional); nunca se arrastra la del equipo que se abandona.
+    const nextIdentity = backgroundIdentity ?? null;
 
     void beginRouteTransition(nextIdentity).then(() => {
-      navigate(
-        path,
-        path === "/org"
-          ? { state: { flowBackgroundIdentity: nextIdentity } }
-          : state
-            ? { state }
-            : undefined,
-      );
+      navigate(path, {
+        state: withRouteFlowIdentity(state ?? {}, nextIdentity),
+      });
     });
-  }, [beginRouteTransition, flowIdentity, navigate, teamNavState]);
+  }, [beginRouteTransition, navigate, teamNavState]);
 
   const handleLoadChildren = useCallback(
     async (parentId: string, childRelationId?: string | null) => {
@@ -347,6 +349,7 @@ function OrgChartExploreBody({ personId, relationId }: ExploreBodyProps) {
                     onExploreTeam={handleExploreTeam}
                     showBackButton
                     onBack={handleBack}
+                    leaderInheritedIdentity={routeInheritedIdentity ?? null}
                   />
                 ) : (
                   <OrgMapView
@@ -372,6 +375,7 @@ function OrgChartExploreBody({ personId, relationId }: ExploreBodyProps) {
                     showBackButton
                     onBack={handleBack}
                     onExpandedNodeChange={setExpandedNodeId}
+                    rootInheritedIdentity={routeInheritedIdentity ?? null}
                   />
                 )}
               </div>

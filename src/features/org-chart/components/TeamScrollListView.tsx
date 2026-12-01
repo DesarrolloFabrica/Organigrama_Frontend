@@ -9,6 +9,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 
 import { withPhotoAccessToken } from "../../../auth/photoUrl";
 import { useFlowAreaIdentity } from "../../../contexts/RouteTransitionContext";
+import type { FlowLoadingIdentity } from "../../../components/PageLoadingScreen";
 import {
   formatRoleLabel,
   type OrgNode,
@@ -35,6 +36,11 @@ type Props = {
   onExploreTeam?: (id: string, relationId?: string | null) => void;
   showBackButton?: boolean;
   onBack?: () => void;
+  /**
+   * Identidad heredada del ancestro para un líder sin identidad propia. Si se
+   * omite, se usa la identidad activa del flujo.
+   */
+  leaderInheritedIdentity?: FlowLoadingIdentity | null;
 };
 
 function leaderInitials(name: string): string {
@@ -81,6 +87,7 @@ export function TeamScrollListView({
   onExploreTeam,
   showBackButton = false,
   onBack,
+  leaderInheritedIdentity,
 }: Props) {
   const members = membersProp ?? leader.children;
   const leaderRole = formatRoleLabel(leader);
@@ -88,7 +95,11 @@ export function TeamScrollListView({
   const flowIdentity = useFlowAreaIdentity();
   const leaderCoordinationEmblem = resolveCoordinationEmblem(leader);
   const [leaderCoordinationIdentity] = useState(
-    () => leaderCoordinationEmblem ?? flowIdentity,
+    () =>
+      leaderCoordinationEmblem ??
+      (leaderInheritedIdentity !== undefined
+        ? leaderInheritedIdentity
+        : flowIdentity),
   );
   const leaderLevelCss = orgMapNodeThemeToCssVars(leader, 0);
   const leaderCss = leaderCoordinationIdentity

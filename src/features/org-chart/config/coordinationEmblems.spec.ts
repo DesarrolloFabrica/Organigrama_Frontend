@@ -257,3 +257,140 @@ describe("Operación Académica (1077)", () => {
     expect(fromOwnPage?.identity?.label).toBe("Operación Académica");
   });
 });
+
+describe("cabezas renombradas en core.role (8 y 17-sep-2026)", () => {
+  const cases: Array<{
+    id: string;
+    label: string;
+    icon: RegExp;
+    glowColor: string;
+    previous: string;
+    current: string;
+  }> = [
+    {
+      id: "601",
+      label: "Escuela de Ingenierías",
+      icon: /Ingenier/,
+      glowColor: "188 76 0",
+      previous: "COORDINADOR ESCUELA DE INGENIERIA",
+      current: "COORDINADOR ESCUELA INGENIERIAS",
+    },
+    {
+      id: "1078",
+      label: "Escuela de Transversales",
+      icon: /Transversales/,
+      glowColor: "248 177 51",
+      previous: "COORDINADOR ESCUELA DE TRANSVERSALES",
+      current: "COORDINADOR  ESCUELA TRANSVERSALES",
+    },
+    {
+      id: "1079",
+      label: "Escuela de Negocios",
+      icon: /Negocios/,
+      glowColor: "215 80 44",
+      previous: "COORDINADOR ESCUELA DE NEGOCIOS",
+      current: "COORDINADOR ESCUELA TRANSFORMACIÓN NEGOCIOS",
+    },
+    {
+      id: "1080",
+      label: "Escuela de Bellas Artes",
+      icon: /Bellas/,
+      glowColor: "83 53 131",
+      previous: "COORDINADOR ESCUELA DE BELLAS ARTES",
+      current: "COORDINADOR ESCUELA BELLAS ARTES",
+    },
+    {
+      id: "1297",
+      label: "Escuela de Transformación Empresarial",
+      icon: /Transformaci/,
+      glowColor: "84 0 119",
+      previous: "COORDINADOR ESCUELA DE TRANSFORMACION EMPRESARIAL",
+      current: "COORDINADOR ESCUELA TRANSFORMACIÓN EMPRESARIAL",
+    },
+    {
+      id: "1081",
+      label: "Escuela de Especializaciones",
+      icon: /Especializaciones/,
+      glowColor: "255 76 76",
+      previous: "COORDINADOR ESCUELA DE ESPECIALIZACIONES",
+      current: "COORDINADOR DE ESPECIALIZACIONES",
+    },
+    {
+      id: "1193",
+      label: "Proyección Social",
+      icon: /proyecci/i,
+      glowColor: "74 222 128",
+      previous: "COORDINADOR DE PROYECCION SOCIAL",
+      current: "COORDINADOR PROYECCIÓN SOCIAL",
+    },
+  ];
+
+  it.each(
+    cases.flatMap((c) => [
+      { ...c, roleName: c.previous, version: "anterior" },
+      { ...c, roleName: c.current, version: "actual" },
+    ]),
+  )(
+    "$id recupera «$label» con el cargo $version",
+    ({ id, roleName, label, icon, glowColor }) => {
+      const emblem = resolveCoordinationEmblem({
+        id,
+        name: `Cabeza ${id}`,
+        nodeKind: "person",
+        role: { name: roleName },
+      } as Parameters<typeof resolveCoordinationEmblem>[0]);
+
+      expect(emblem).toMatchObject({ label, glowColor, placement: "watermark" });
+      expect(decodeURIComponent(emblem?.icon ?? "")).toMatch(icon);
+    },
+  );
+
+  it.each(cases)("no asigna «$label» a otra persona con su cargo", (c) => {
+    const emblem = resolveCoordinationEmblem({
+      id: "9999",
+      name: "Otra persona",
+      nodeKind: "person",
+      role: { name: c.current },
+    } as Parameters<typeof resolveCoordinationEmblem>[0]);
+
+    expect(emblem).toBeNull();
+  });
+
+  describe("herencia dentro de Operación Académica", () => {
+    const schoolMember = {
+      id: "1088",
+      name: "Integrante de Transversales",
+      nodeKind: "person",
+      role: { name: "LITE" },
+      children: [],
+    } as unknown as OrgNode;
+    const transversal = {
+      id: "1078",
+      name: "Coordinación de Transversales",
+      nodeKind: "person",
+      role: { name: "COORDINADOR  ESCUELA TRANSVERSALES" },
+      children: [schoolMember],
+    } as unknown as OrgNode;
+    const academicOperations = {
+      id: "1077",
+      name: "Coordinación de Operación Académica",
+      nodeKind: "person",
+      role: { name: "COORDINADOR DE OPERACIÓN ACADEMICA" },
+      children: [transversal],
+    } as unknown as OrgNode;
+
+    it("la escuela usa su identidad, no el lobo de Operación Académica", () => {
+      const context = resolveNodeCoordinationContext(academicOperations, "1078");
+
+      expect(context?.identity?.label).toBe("Escuela de Transversales");
+      expect(context?.managerIdentity?.label).toBe("Operación Académica");
+    });
+
+    it("el colaborador de la escuela hereda la escuela", () => {
+      const context = resolveNodeCoordinationContext(academicOperations, "1088");
+
+      expect(context?.identity?.label).toBe("Escuela de Transversales");
+      expect(context?.managerIdentity?.label).toBe("Escuela de Transversales");
+    });
+  });
+});

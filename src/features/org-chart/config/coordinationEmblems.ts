@@ -195,12 +195,10 @@ function normalizePersonName(name: string): string {
 /**
  * Cargo de la cabeza de Operación Académica. El catálogo `core.role` (id 9) se
  * llamaba «COODINADOR OPERATIVO ACADEMICO» y desde el 8-sep-2026 se llama
- * «COORDINADOR DE OPERACIÓN ACADEMICA»; se aceptan ambos, sin tildes.
+ * «COORDINADOR DE OPERACIÓN ACADEMICA»; se aceptan ambos. Recibe el cargo ya
+ * normalizado (sin tildes, mayúsculas, espacios colapsados).
  */
-function isAcademicOperationsCoordinatorRole(
-  roleName: string | null | undefined,
-): boolean {
-  const role = normalizePersonName(roleName ?? "");
+function isAcademicOperationsCoordinatorRole(role: string): boolean {
   return (
     (role.includes("COODINADOR") || role.includes("COORDINADOR")) &&
     (role.includes("OPERATIVO ACADEMICO") ||
@@ -242,7 +240,9 @@ export function resolveCoordinationEmblem(
   );
   if (fromAssignment) return fromAssignment;
 
-  const roleName = node.role?.name?.trim().toUpperCase() ?? "";
+  // Sin tildes y con espacios colapsados: el catálogo `core.role` cambió de
+  // redacción el 8 y el 17-sep-2026 (p. ej. «COORDINADOR  ESCUELA TRANSVERSALES»).
+  const roleName = normalizePersonName(node.role?.name ?? "");
   const personName = normalizePersonName(node.name);
 
   if (personName === "IRON ALEXANDER FUENTES RODRIGUEZ") {
@@ -280,17 +280,14 @@ export function resolveCoordinationEmblem(
     return COORDINATION_EMBLEMS.factory;
   }
 
-  if (
-    node.id === "1077" &&
-    isAcademicOperationsCoordinatorRole(node.role?.name)
-  ) {
+  if (node.id === "1077" && isAcademicOperationsCoordinatorRole(roleName)) {
     return COORDINATION_EMBLEMS.academicOperations;
   }
 
+  // core.role 8 «COORDINADOR ESCUELA DE ESPECIALIZACIONES» → 58 «COORDINADOR DE ESPECIALIZACIONES».
   if (
     node.id === "1081" &&
-    roleName.includes("COORDINADOR") &&
-    roleName.includes("ESCUELA DE ESPECIALIZACIONES")
+    /COORDINADOR (ESCUELA )?DE ESPECIALIZACIONES/.test(roleName)
   ) {
     return COORDINATION_EMBLEMS.specializations;
   }
@@ -303,10 +300,10 @@ export function resolveCoordinationEmblem(
     return COORDINATION_EMBLEMS.saberPro;
   }
 
+  // core.role 55 «COORDINADOR DE PROYECCION SOCIAL» → 202 «COORDINADOR PROYECCIÓN SOCIAL».
   if (
     node.id === "1193" &&
-    roleName.includes("COORDINADOR") &&
-    roleName.includes("PROYECCION SOCIAL")
+    /COORDINADOR (DE )?PROYECCION SOCIAL/.test(roleName)
   ) {
     return COORDINATION_EMBLEMS.socialOutreach;
   }
@@ -323,42 +320,39 @@ export function resolveCoordinationEmblem(
     return COORDINATION_EMBLEMS.service;
   }
 
+  // Escuelas: core.role 11/5/6/7/4 «COORDINADOR ESCUELA DE …» (hasta el
+  // 17-sep-2026) → 204–208 «COORDINADOR ESCUELA …» sin «DE».
   if (
     node.id === "601" &&
-    roleName.includes("COORDINADOR") &&
-    roleName.includes("ESCUELA DE INGENIERIA")
+    /COORDINADOR ESCUELA (DE )?INGENIERIA/.test(roleName)
   ) {
     return COORDINATION_EMBLEMS.engineeringSchool;
   }
 
   if (
     node.id === "1078" &&
-    roleName.includes("COORDINADOR") &&
-    roleName.includes("ESCUELA DE TRANSVERSALES")
+    /COORDINADOR ESCUELA (DE )?TRANSVERSALES/.test(roleName)
   ) {
     return COORDINATION_EMBLEMS.transversalSchool;
   }
 
   if (
     node.id === "1079" &&
-    roleName.includes("COORDINADOR") &&
-    roleName.includes("ESCUELA DE NEGOCIOS")
+    /COORDINADOR ESCUELA (DE |TRANSFORMACION )NEGOCIOS/.test(roleName)
   ) {
     return COORDINATION_EMBLEMS.businessSchool;
   }
 
   if (
     node.id === "1080" &&
-    roleName.includes("COORDINADOR") &&
-    roleName.includes("ESCUELA DE BELLAS ARTES")
+    /COORDINADOR ESCUELA (DE )?BELLAS ARTES/.test(roleName)
   ) {
     return COORDINATION_EMBLEMS.fineArtsSchool;
   }
 
   if (
     node.id === "1297" &&
-    roleName.includes("COORDINADOR") &&
-    roleName.includes("ESCUELA DE TRANSFORMACION EMPRESARIAL")
+    /COORDINADOR ESCUELA (DE )?TRANSFORMACION EMPRESARIAL/.test(roleName)
   ) {
     return COORDINATION_EMBLEMS.businessTransformationSchool;
   }

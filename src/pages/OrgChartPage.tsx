@@ -7,6 +7,7 @@ import {
   useFlowAreaIdentity,
   useHoldRouteTransition,
 } from "../contexts/RouteTransitionContext";
+import { withRouteFlowIdentity } from "../contexts/routeFlowIdentity";
 import { type OrgNode, countPeopleUnder } from "../features/org-chart/types";
 import { findNodeInTree } from "../features/org-chart/utils/findNodeInTree";
 import { patchNodePhotoUrl } from "../features/org-chart/utils/patchNodePhotoUrl";
@@ -280,10 +281,13 @@ function OrgChartPageBody() {
       });
       void beginRouteTransition(selectedIdentity).then(() => {
         navigate(buildTeamExplorePath(id, relationId), {
-          state: buildTeamExploreNavState({
-            currentPersonId: null,
-            rootReturnIdentity: rootIdentity,
-          }),
+          state: withRouteFlowIdentity(
+            buildTeamExploreNavState({
+              currentPersonId: null,
+              rootReturnIdentity: rootIdentity,
+            }),
+            selectedIdentity,
+          ),
         });
       });
     },

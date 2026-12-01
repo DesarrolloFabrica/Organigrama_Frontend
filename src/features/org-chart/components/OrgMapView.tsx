@@ -71,6 +71,7 @@ import {
   useActivateFlowIdentity,
   useFlowAreaIdentity,
 } from "../../../contexts/RouteTransitionContext";
+import type { FlowLoadingIdentity } from "../../../components/PageLoadingScreen";
 
 type Props = {
   root: OrgNode;
@@ -99,6 +100,11 @@ type Props = {
   onBack?: () => void;
   /** Se dispara cuando el nodo expandido cambia (null = ninguno expandido). */
   onExpandedNodeChange?: (nodeId: string | null) => void;
+  /**
+   * Identidad heredada del ancestro para una raíz sin identidad propia (vista
+   * de equipo). Si se omite, se usa la identidad activa del flujo.
+   */
+  rootInheritedIdentity?: FlowLoadingIdentity | null;
 };
 
 type CameraIntent = {
@@ -852,6 +858,7 @@ export function OrgMapView({
   showBackButton = false,
   onBack,
   onExpandedNodeChange,
+  rootInheritedIdentity,
 }: Props): ReactElement {
   const { liteMode, reportMetrics } = useOrgPerfLite();
   const activateFlowIdentity = useActivateFlowIdentity();
@@ -859,7 +866,10 @@ export function OrgMapView({
   const [canvasRootIdentity] = useState(
     () =>
       resolveNodeCoordinationContext(root, root.id, root.relation_id)
-        ?.identity ?? flowIdentity,
+        ?.identity ??
+      (rootInheritedIdentity !== undefined
+        ? rootInheritedIdentity
+        : flowIdentity),
   );
   const hasPersistedViewport = Boolean(persistedMapState?.viewport);
   const lastViewportRef = useRef<OrgMapExpansionPersisted["viewport"]>(

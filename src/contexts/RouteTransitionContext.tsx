@@ -15,61 +15,17 @@ import {
   PageLoadingScreen,
   type FlowLoadingIdentity,
 } from "../components/PageLoadingScreen";
+import { readRouteFlowIdentity } from "./routeFlowIdentity";
 
 const SKIP_LOADER_PATHS = new Set(["/", "/loading"]);
 const MIN_VISIBLE_MS = 800;
 const EXIT_ANIMATION_MS = 220;
-const FLOW_IDENTITY_STORAGE_KEY = "org-chart:flow-identity";
-const FLOW_BACKGROUND_STATE_KEY = "flowBackgroundIdentity";
 
 function isTeamRoute(pathname: string): boolean {
   return (
     pathname.startsWith("/org/team/") ||
     pathname.startsWith("/org-chart/team/")
   );
-}
-
-function readStoredFlowIdentity(pathname: string): FlowLoadingIdentity | null {
-  if (typeof window === "undefined" || !isTeamRoute(pathname)) return null;
-  try {
-    const parsed = JSON.parse(
-      window.sessionStorage.getItem(FLOW_IDENTITY_STORAGE_KEY) ?? "null",
-    ) as Partial<FlowLoadingIdentity> | null;
-    return parsed &&
-      typeof parsed.icon === "string" &&
-      typeof parsed.label === "string" &&
-      typeof parsed.glowColor === "string"
-      ? (parsed as FlowLoadingIdentity)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function clearStoredFlowIdentity() {
-  window.sessionStorage.removeItem(FLOW_IDENTITY_STORAGE_KEY);
-}
-
-function readRouteFlowIdentity(
-  state: unknown,
-): FlowLoadingIdentity | null | undefined {
-  if (!state || typeof state !== "object") return undefined;
-  if (!Object.prototype.hasOwnProperty.call(state, FLOW_BACKGROUND_STATE_KEY)) {
-    return undefined;
-  }
-
-  const identity = (state as Record<string, unknown>)[FLOW_BACKGROUND_STATE_KEY];
-  if (identity === null) return null;
-  if (!identity || typeof identity !== "object") return undefined;
-
-  const candidate = identity as Partial<FlowLoadingIdentity>;
-  return typeof candidate.icon === "string" &&
-    typeof candidate.label === "string" &&
-    typeof candidate.glowColor === "string" &&
-    (candidate.highlightColor === undefined ||
-      typeof candidate.highlightColor === "string")
-    ? (candidate as FlowLoadingIdentity)
-    : undefined;
 }
 
 type RouteTransitionContextValue = {
@@ -121,7 +77,10 @@ export function RouteTransitionProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const [overlayPhase, setOverlayPhase] = useState<"off" | "on" | "out">("off");
   const [flowIdentity, setFlowIdentity] = useState<FlowLoadingIdentity | null>(
-    () => readStoredFlowIdentity(location.pathname),
+    () =>
+      isTeamRoute(location.pathname)
+        ? (readRouteFlowIdentity(location.state) ?? null)
+        : null,
   );
   const holdCountRef = useRef(0);
   const minDoneRef = useRef(true);
@@ -161,7 +120,6 @@ export function RouteTransitionProvider({ children }: { children: ReactNode }) {
       if (identity === null) {
         document.documentElement.style.removeProperty("--flow-area-color");
         document.documentElement.classList.remove("flow-area-active");
-        clearStoredFlowIdentity();
         setFlowIdentity(null);
         return;
       }
@@ -170,10 +128,6 @@ export function RouteTransitionProvider({ children }: { children: ReactNode }) {
         identity.glowColor,
       );
       document.documentElement.classList.add("flow-area-active");
-      window.sessionStorage.setItem(
-        FLOW_IDENTITY_STORAGE_KEY,
-        JSON.stringify(identity),
-      );
       setFlowIdentity(identity);
     },
     [],
@@ -206,7 +160,10 @@ export function RouteTransitionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (location.pathname === "/") {
       activateFlowIdentity(null);
-    } else if (location.pathname === "/org") {
+    } else if (
+      location.pathname === "/org" ||
+      isTeamRoute(location.pathname)
+    ) {
       const routeIdentity = readRouteFlowIdentity(location.state);
       if (routeIdentity !== undefined) {
         activateFlowIdentity(routeIdentity);
