@@ -209,6 +209,17 @@ describe("dueños y motivos", () => {
     expect(resolveVacancyUnitName("9", [vacancy(1, 1, "direct", { ...placed("9", ["9"]), via: null })], null)).toBe(
       "Nodo 9",
     );
+    // Por mayoría (escuela repartida): la escuela de la requisición, no la del nodo dueño.
+    const byMajority = [
+      vacancy(129, 2, "descendant", {
+        ...placed("2", ["49", "2"]),
+        via: "school-majority",
+        schoolName: "PRODUCCION AUDIOVISUAL",
+      }),
+    ];
+    expect(resolveVacancyUnitName("2", byMajority, { name: "Persona", school: { name: "DESARROLLO" } })).toBe(
+      "Escuela Produccion Audiovisual",
+    );
   });
 
   it("formato de nombre: mayúsculas a título; mixto se respeta", () => {

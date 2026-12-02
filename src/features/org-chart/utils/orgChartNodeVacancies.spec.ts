@@ -84,16 +84,16 @@ describe("summarizeVacancies / formatVacancyTotals", () => {
     ]);
     expect(totals).toEqual({ requisitions: 3, positions: 4 });
     expect(formatVacancyTotals(totals)).toBe(
-      "4 plazas solicitadas · 3 requisiciones",
+      "3 vacantes · 4 plazas",
     );
   });
 
   it("usa singular y maneja la lista vacía", () => {
     expect(formatVacancyTotals(summarizeVacancies([vacancy(1, 1)]))).toBe(
-      "1 plaza solicitada · 1 requisición",
+      "1 vacante · 1 plaza",
     );
     expect(formatVacancyTotals(summarizeVacancies([]))).toBe(
-      "0 plazas solicitadas · 0 requisiciones",
+      "0 vacantes · 0 plazas",
     );
   });
 
@@ -102,7 +102,7 @@ describe("summarizeVacancies / formatVacancyTotals", () => {
     const totals = summarizeVacancies([vacancy(1, 3), vacancy(2, 1)]);
     expect(totals.positions).not.toBe(totals.requisitions);
     expect(formatVacancyTotals(totals)).toBe(
-      "4 plazas solicitadas · 2 requisiciones",
+      "2 vacantes · 4 plazas",
     );
   });
 });

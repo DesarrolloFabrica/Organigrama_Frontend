@@ -43,18 +43,26 @@ export function summarizeVacancies(
   return { requisitions: items.length, positions };
 }
 
+/** «1 vacante» / «3 vacantes»: filas de `vacancies.vacancy`, como Orbit. */
+export function formatVacancyCount(requisitions: number): string {
+  return requisitions === 1 ? "1 vacante" : `${requisitions} vacantes`;
+}
+
+/** «1 plaza» / «5 plazas»: suma de `quantity`. */
+export function formatPositionCount(positions: number): string {
+  return positions === 1 ? "1 plaza" : `${positions} plazas`;
+}
+
 /**
- * Detalle del bloque: «Y plazas solicitadas · X requisiciones», en el mismo
- * orden que el indicador (plazas primero, como «solic.» en Orbit) y con
- * singular cuando corresponde. X = filas de la lista.
+ * Detalle del bloque: «X vacantes · Y plazas», en el mismo orden que el
+ * indicador. Cifra principal = vacantes (requisiciones, lo que cuenta Orbit,
+ * decisión del 2-dic-2026); las plazas pedidas son el dato secundario.
  */
 export function formatVacancyTotals({
   requisitions,
   positions,
 }: VacancyTotals): string {
-  const p = positions === 1 ? "plaza solicitada" : "plazas solicitadas";
-  const r = requisitions === 1 ? "requisición" : "requisiciones";
-  return `${positions} ${p} · ${requisitions} ${r}`;
+  return `${formatVacancyCount(requisitions)} · ${formatPositionCount(positions)}`;
 }
 
 export type NodeVacancyPanelState =
@@ -182,9 +190,14 @@ export function resolveVacancyUnitName(
       item.placement?.via === "school" ||
       item.placement?.via === "program-school",
   );
-  if (bySchool) {
+  // Por mayoría, el nodo dueño es de otra escuela: la unidad es la escuela de
+  // la requisición, no la del nodo.
+  const byMajority =
+    !bySchool &&
+    items.some((item) => item.placement?.via === "school-majority");
+  if (bySchool || byMajority) {
     const school =
-      node?.school?.name?.trim() ||
+      (bySchool ? node?.school?.name?.trim() : undefined) ||
       items.find((item) => item.placement?.schoolName?.trim())?.placement
         ?.schoolName?.trim() ||
       items.find((item) => item.schoolName?.trim())?.schoolName?.trim();
