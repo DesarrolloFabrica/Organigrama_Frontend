@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   getAuthUser,
   updateAuthUserPermissions,
@@ -7,6 +7,7 @@ import {
   DirectoryExportForbiddenError,
   downloadOrgChartDirectoryExcel,
   downloadOrgChartHtml,
+  downloadOrgChartPdf,
   fetchDirectoryExportPermissions,
 } from "../services/orgChartService";
 import {
@@ -23,11 +24,12 @@ import {
 const FORMAT_LABEL: Record<DirectoryExportFormat, string> = {
   html: "el HTML",
   xls: "el Excel",
+  pdf: "el PDF",
 };
 
 /**
  * Descargas del organigrama activo. Cada botón aparece solo si la sesión
- * tiene su permiso (ORG_DIRECTORY_EXPORT_HTML / ORG_DIRECTORY_EXPORT_XLS).
+ * tiene su permiso (ORG_DIRECTORY_EXPORT_HTML / _XLS / _PDF).
  * La autorización real la hace el backend en cada descarga: si responde 403
  * (permiso revocado con JWT vigente) se consultan los permisos vigentes y se
  * actualiza la sesión guardada.
@@ -38,6 +40,9 @@ export function OrgChartDirectoryExportBar() {
   );
   const [busy, setBusy] = useState<DirectoryExportFormat | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Guardia síncrona: un doble clic antes de que React deshabilite los
+  // botones no debe lanzar dos descargas (el PDF tarda varios segundos).
+  const inFlight = useRef(false);
 
   // Los permisos del JWT se fijan al iniciar sesión. Al montar se consultan
   // los vigentes (BD) para mostrar concesiones/revocaciones posteriores sin
@@ -93,6 +98,8 @@ export function OrgChartDirectoryExportBar() {
     action: () => Promise<void>,
     fallback: string,
   ) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setError(null);
     setBusy(format);
     try {
@@ -104,6 +111,7 @@ export function OrgChartDirectoryExportBar() {
         setError(err instanceof Error ? err.message : fallback);
       }
     } finally {
+      inFlight.current = false;
       setBusy(null);
     }
   };
@@ -115,7 +123,9 @@ export function OrgChartDirectoryExportBar() {
     >
       <span className="font-medium text-slate-200">Directorio activo</span>
       <span className="text-slate-500">
-        Excel y HTML del organigrama
+        {access.pdf
+          ? "Excel, HTML y PDF del organigrama"
+          : "Excel y HTML del organigrama"}
       </span>
       {access.xls ? (
         <button
@@ -161,6 +171,24 @@ export function OrgChartDirectoryExportBar() {
           className="inline-flex items-center rounded-md border border-cyan-300/25 bg-cyan-950/50 px-2.5 py-1 font-medium text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-900/40 disabled:cursor-wait disabled:opacity-60"
         >
           {busy === "html" ? "Generando…" : "Descargar HTML"}
+        </button>
+      ) : null}
+      {access.pdf ? (
+        <button
+          type="button"
+          onClick={() =>
+            void runDownload(
+              "pdf",
+              downloadOrgChartPdf,
+              "No se pudo descargar el PDF.",
+            )
+          }
+          disabled={busy !== null}
+          aria-busy={busy === "pdf"}
+          title="Documento de presentación: portada, Dirección y una sección por coordinación. Puede tardar unos segundos."
+          className="inline-flex items-center rounded-md border border-cyan-300/25 bg-cyan-950/50 px-2.5 py-1 font-medium text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-900/40 disabled:cursor-wait disabled:opacity-60"
+        >
+          {busy === "pdf" ? "Generando PDF…" : "Descargar PDF"}
         </button>
       ) : null}
       {error ? (

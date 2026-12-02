@@ -286,7 +286,7 @@ export async function fetchOrgChartChangeToken(): Promise<{ token: string }> {
 
 /**
  * El backend rechazó la descarga por falta del permiso del formato
- * (ORG_DIRECTORY_EXPORT_HTML / ORG_DIRECTORY_EXPORT_XLS), p. ej. porque fue
+ * (ORG_DIRECTORY_EXPORT_HTML / _XLS / _PDF), p. ej. porque fue
  * revocado mientras el JWT seguía vigente.
  */
 export class DirectoryExportForbiddenError extends Error {
@@ -315,6 +315,35 @@ const DIRECTORY_EXPORT_REQUEST: Record<
     fallbackFilename: 'organigrama-activo.xls',
     label: 'el Excel',
   },
+  pdf: {
+    path: '/api/org-chart/export/pdf',
+    accept: 'application/pdf',
+    fallbackFilename: 'organigrama.pdf',
+    label: 'el PDF',
+  },
+}
+
+/**
+ * Mensajes de los 503 del PDF según el código del backend (el detalle técnico
+ * queda en la auditoría del servidor, nunca en la respuesta).
+ */
+const PDF_UNAVAILABLE_MESSAGE: Record<string, string> = {
+  PDF_BUSY:
+    'El generador de PDF está atendiendo otras solicitudes. Intenta de nuevo en un momento.',
+  PDF_TIMEOUT:
+    'El PDF tardó demasiado en generarse. Intenta de nuevo en un momento.',
+}
+const PDF_UNAVAILABLE_DEFAULT =
+  'No se pudo generar el PDF en este momento. Intenta de nuevo más tarde.'
+
+async function pdfUnavailableMessage(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { code?: unknown }
+    const code = typeof body.code === 'string' ? body.code : ''
+    return PDF_UNAVAILABLE_MESSAGE[code] ?? PDF_UNAVAILABLE_DEFAULT
+  } catch {
+    return PDF_UNAVAILABLE_DEFAULT
+  }
 }
 
 /**
@@ -339,6 +368,9 @@ export async function requestOrgChartExport(
   }
   if (res.status === 401) {
     throw new Error('Tu sesión expiró. Inicia sesión de nuevo para descargar.')
+  }
+  if (format === 'pdf' && res.status === 503) {
+    throw new Error(await pdfUnavailableMessage(res))
   }
   if (!res.ok) {
     throw new Error(`No se pudo descargar ${label} (HTTP ${res.status}).`)
@@ -384,6 +416,10 @@ export function downloadOrgChartDirectoryExcel(): Promise<void> {
 
 export function downloadOrgChartHtml(): Promise<void> {
   return downloadOrgChartExport('html')
+}
+
+export function downloadOrgChartPdf(): Promise<void> {
+  return downloadOrgChartExport('pdf')
 }
 
 /** Resumen jerárquico de un nodo: general + desglose por hijos directos. */

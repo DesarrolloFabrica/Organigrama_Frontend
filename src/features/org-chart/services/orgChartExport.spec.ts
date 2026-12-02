@@ -46,6 +46,7 @@ describe("exportación del organigrama (cliente)", () => {
   it.each([
     ["html", "/api/org-chart/export/html", "text/html"],
     ["xls", "/api/org-chart/export/directory", "application/vnd.ms-excel"],
+    ["pdf", "/api/org-chart/export/pdf", "application/pdf"],
   ] as const)("%s: pide %s con el token de la sesión", async (format, path, accept) => {
     fetchMock.mockResolvedValue(
       new Response("contenido", {
@@ -62,6 +63,7 @@ describe("exportación del organigrama (cliente)", () => {
     expect((init.headers as Record<string, string>).Authorization).toBe(
       "Bearer token-sintetico",
     );
+    expect((init.headers as Record<string, string>).Accept).toBe(accept);
     expect(file.filename).toBe("organigrama-sintetico.x");
   });
 
@@ -84,6 +86,32 @@ describe("exportación del organigrama (cliente)", () => {
     fetchMock.mockResolvedValueOnce(new Response("detalle interno", { status: 503 }));
     const error = (await requestOrgChartExport("html").catch((e: unknown) => e)) as Error;
     expect(error.message).toBe("No se pudo descargar el HTML (HTTP 503).");
+  });
+
+  it("PDF 403 → DirectoryExportForbiddenError con formato pdf", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 403 }));
+    const error = await requestOrgChartExport("pdf").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DirectoryExportForbiddenError);
+    expect((error as DirectoryExportForbiddenError).format).toBe("pdf");
+  });
+
+  it.each([
+    [{ code: "PDF_BUSY" }, "atendiendo otras solicitudes"],
+    [{ code: "PDF_TIMEOUT" }, "tardó demasiado"],
+    [{ code: "PDF_BROWSER_UNAVAILABLE" }, "No se pudo generar el PDF en este momento"],
+    ["no es json", "No se pudo generar el PDF en este momento"],
+  ])("PDF 503 %j → mensaje claro sin detalles técnicos", async (body, message) => {
+    fetchMock.mockResolvedValue(
+      new Response(typeof body === "string" ? body : JSON.stringify(body), { status: 503 }),
+    );
+    const error = (await requestOrgChartExport("pdf").catch((e: unknown) => e)) as Error;
+    expect(error.message).toContain(message);
+    expect(error.message).not.toMatch(/PDF_|HTTP/);
+  });
+
+  it("PDF: otros errores mantienen el mensaje genérico", async () => {
+    fetchMock.mockResolvedValue(new Response("x", { status: 500 }));
+    await expect(requestOrgChartExport("pdf")).rejects.toThrow("No se pudo descargar el PDF (HTTP 500).");
   });
 
   it("consulta los permisos vigentes en /export/permissions", async () => {

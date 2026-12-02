@@ -8,6 +8,8 @@ import type { AuthUser } from '../../../auth/types'
 export const DIRECTORY_EXPORT_PERMISSION = {
   html: 'ORG_DIRECTORY_EXPORT_HTML',
   xls: 'ORG_DIRECTORY_EXPORT_XLS',
+  /** PDF de presentación (portada, Dirección, CG y una sección por coordinación). */
+  pdf: 'ORG_DIRECTORY_EXPORT_PDF',
 } as const
 
 export type DirectoryExportFormat = keyof typeof DIRECTORY_EXPORT_PERMISSION
@@ -16,6 +18,16 @@ export type DirectoryExportAccess = Record<DirectoryExportFormat, boolean>
 export const NO_DIRECTORY_EXPORT_ACCESS: DirectoryExportAccess = {
   html: false,
   xls: false,
+  pdf: false,
+}
+
+/**
+ * Normaliza la respuesta de /export/permissions: cualquier valor que no sea
+ * `true` (incluido un formato ausente, p. ej. un backend anterior sin PDF)
+ * cuenta como sin permiso.
+ */
+function normalizeAccess(fresh: Partial<Record<DirectoryExportFormat, unknown>>): DirectoryExportAccess {
+  return { html: fresh.html === true, xls: fresh.xls === true, pdf: fresh.pdf === true }
 }
 
 /**
@@ -29,15 +41,16 @@ export function getDirectoryExportAccess(
   return {
     html: permissions.includes(DIRECTORY_EXPORT_PERMISSION.html),
     xls: permissions.includes(DIRECTORY_EXPORT_PERMISSION.xls),
+    pdf: permissions.includes(DIRECTORY_EXPORT_PERMISSION.pdf),
   }
 }
 
 export function hasAnyDirectoryExport(access: DirectoryExportAccess): boolean {
-  return access.html || access.xls
+  return access.html || access.xls || access.pdf
 }
 
 /**
- * Devuelve `permissions` con los dos códigos de exportación ajustados a
+ * Devuelve `permissions` con los códigos de exportación ajustados a
  * `access`, sin tocar ningún otro permiso.
  */
 export function withDirectoryExportAccess(
@@ -56,7 +69,7 @@ export function sameDirectoryExportAccess(
   a: DirectoryExportAccess,
   b: DirectoryExportAccess,
 ): boolean {
-  return a.html === b.html && a.xls === b.xls
+  return a.html === b.html && a.xls === b.xls && a.pdf === b.pdf
 }
 
 /**
@@ -70,8 +83,7 @@ export async function fetchCurrentDirectoryExportAccess(
   fetchCurrent: () => Promise<DirectoryExportAccess>,
 ): Promise<DirectoryExportAccess | null> {
   try {
-    const fresh = await fetchCurrent()
-    return { html: fresh.html === true, xls: fresh.xls === true }
+    return normalizeAccess(await fetchCurrent())
   } catch {
     return null
   }
@@ -88,8 +100,7 @@ export async function resyncDirectoryExportAccess(
   fetchCurrent: () => Promise<DirectoryExportAccess>,
 ): Promise<DirectoryExportAccess> {
   try {
-    const fresh = await fetchCurrent()
-    return { html: fresh.html === true, xls: fresh.xls === true }
+    return normalizeAccess(await fetchCurrent())
   } catch {
     return { ...current, [deniedFormat]: false }
   }
