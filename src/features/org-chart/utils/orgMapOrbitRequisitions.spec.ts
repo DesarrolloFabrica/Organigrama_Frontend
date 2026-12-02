@@ -92,7 +92,7 @@ describe("buildOrbitRequisitionCards", () => {
       },
     ]);
     expect(formatOrbitRequisitionCardsTotals(cards)).toBe(
-      "4 plazas solicitadas · 2 requisiciones",
+      "2 vacantes · 4 plazas",
     );
   });
 

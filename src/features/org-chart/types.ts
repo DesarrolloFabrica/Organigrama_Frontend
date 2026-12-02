@@ -626,7 +626,11 @@ export interface OrgChartVacancyPlacement {
   personId: string | null
   /** Camino desde la cabeza de la coordinación (o la raíz) hasta el nodo. */
   path: string[]
-  via: 'area' | 'school' | 'program-school' | 'direction' | null
+  /**
+   * `school-majority`: escuela repartida en varios equipos; se ubicó en el
+   * nodo que reúne a la mayoría de sus personas (su escuela es otra).
+   */
+  via: 'area' | 'school' | 'program-school' | 'school-majority' | 'direction' | null
   reason: OrgChartVacancyUnresolvedReason | null
   schoolId: string | null
   /** Nombre oficial de la escuela usada (también la del programa). */

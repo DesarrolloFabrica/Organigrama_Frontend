@@ -10,6 +10,7 @@ import {
   type OrgSummaryItem,
 } from "../types";
 import {
+  formatPositionCount,
   formatUnresolvedReason,
   formatVacancyTotals,
   groupBranchVacanciesByUnit,
@@ -23,10 +24,7 @@ import {
   sortVacanciesByCoordination,
   type VacancyCoordinationBadge,
 } from "../utils/orgChartVacancyCoordination";
-import {
-  buildOrbitRequisitionCards,
-  formatRequestedPositions,
-} from "../utils/orgMapOrbitRequisitions";
+import { buildOrbitRequisitionCards } from "../utils/orgMapOrbitRequisitions";
 import { requestOrbitBlockFocus } from "../utils/orgMapOrbitFocus";
 
 type Props = {
@@ -135,6 +133,8 @@ type KpiCardProps = {
   icon: ReactNode;
   value: number | string;
   label: string;
+  /** Dato secundario bajo la etiqueta (p. ej. «5 plazas»). */
+  detail?: string;
   accent: "blue" | "green";
   /** Convierte el indicador en acceso (p. ej. al bloque de Orbit del mapa). */
   action?: { onActivate: () => void; hint: string; ariaLabel: string };
@@ -341,11 +341,10 @@ function VacancyListRow({
  */
 function VacancyUnitGroupSection({ group }: { group: VacancyUnitGroup }) {
   const unresolved = group.kind === "unresolved";
-  const positions =
-    formatRequestedPositions(group.totals.positions) ?? "0 plazas solicitadas";
+  const totals = formatVacancyTotals(group.totals);
   return (
     <section
-      aria-label={`${group.unitName}: ${positions}`}
+      aria-label={`${group.unitName}: ${totals}`}
       data-vacancy-unit-group={group.key}
       data-unit-kind={group.kind}
     >
@@ -365,7 +364,7 @@ function VacancyUnitGroupSection({ group }: { group: VacancyUnitGroup }) {
           ].join(" ")}
           data-unit-positions
         >
-          · {positions}
+          · {totals}
         </span>
       </h4>
       <ul className="mt-1 flex flex-col gap-1.5">
@@ -382,7 +381,7 @@ function VacancyUnitGroupSection({ group }: { group: VacancyUnitGroup }) {
   );
 }
 
-function KpiCard({ icon, value, label, accent, action }: KpiCardProps) {
+function KpiCard({ icon, value, label, detail, accent, action }: KpiCardProps) {
   const valueColor =
     accent === "green" ? "text-emerald-300" : "text-cyan-200";
   const bg =
@@ -397,6 +396,14 @@ function KpiCard({ icon, value, label, accent, action }: KpiCardProps) {
         {value}
       </p>
       <p className="text-[11px] font-medium leading-tight text-slate-400">{label}</p>
+      {detail ? (
+        <p
+          className="text-[10px] font-semibold tabular-nums leading-tight text-slate-500"
+          data-kpi-detail
+        >
+          {detail}
+        </p>
+      ) : null}
     </>
   );
 
@@ -466,9 +473,16 @@ export function NodeSummaryPanel({ personId, tree, className }: Props) {
     : null;
   // Tarjetas que el mapa dibuja para ESTE nodo: el indicador lleva a ellas.
   const orbitCardsOnMap = buildOrbitRequisitionCards(vacancyState).length;
+  // Cifra principal = vacantes (requisiciones, como cuenta Orbit); las plazas
+  // pedidas van debajo solo si difieren.
   const vacancyKpiLabel = vacancyReady?.includesDescendants
-    ? "Total de la rama"
-    : "Plazas solicitadas";
+    ? "Vacantes en la rama"
+    : "Vacantes";
+  const vacancyKpiDetail =
+    vacancyReady &&
+    vacancyReady.totals.positions !== vacancyReady.totals.requisitions
+      ? formatPositionCount(vacancyReady.totals.positions)
+      : undefined;
   const vacancyScopeLabel = !vacancyReady
     ? null
     : vacancyReady.scope.kind === "coordination"
@@ -636,16 +650,17 @@ export function NodeSummaryPanel({ personId, tree, className }: Props) {
                   {vacancyState.kind === "hidden" ? null : (
                     <KpiCard
                       icon={<IconVacancy />}
-                      // Cifra principal = suma de `quantity` (equivale a
-                      // «solic.» en Orbit); el número de filas va en el detalle.
+                      // Cifra principal = requisiciones (lo que Orbit llama
+                      // vacantes); la suma de `quantity` va en el detalle.
                       value={
                         vacancyState.kind === "ready"
-                          ? vacancyState.totals.positions
+                          ? vacancyState.totals.requisitions
                           : vacancyState.kind === "loading"
                             ? "…"
                             : "—"
                       }
                       label={vacancyKpiLabel}
+                      detail={vacancyKpiDetail}
                       accent="blue"
                       action={
                         orbitCardsOnMap > 0
@@ -654,7 +669,9 @@ export function NodeSummaryPanel({ personId, tree, className }: Props) {
                                 requestOrbitBlockFocus(personId),
                               hint: "Ver en el mapa",
                               ariaLabel: `${vacancyKpiLabel}: ${
-                                vacancyReady?.totals.positions ?? 0
+                                vacancyReady
+                                  ? formatVacancyTotals(vacancyReady.totals)
+                                  : "0"
                               }. Ver las vacantes Orbit de este nodo en el mapa`,
                             }
                           : undefined
