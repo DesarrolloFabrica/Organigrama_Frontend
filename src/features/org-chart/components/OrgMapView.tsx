@@ -884,6 +884,8 @@ function floatingPanelRects(containerRect: DOMRect) {
     document.querySelector(".node-summary-panel__shell") ??
       document.querySelector(".node-summary-panel__dock"),
     document.querySelector(".entity-detail-overlay"),
+    // Panel del filtro de skills (fase 2): la persona no debe quedar debajo.
+    document.querySelector(".org-skill-filter-panel"),
   ];
   const rects = [];
   for (const el of panels) {

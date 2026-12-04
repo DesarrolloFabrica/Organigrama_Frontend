@@ -18,6 +18,8 @@ import { OrgMapExpandedTeamPanel } from "./OrgMapExpandedTeamPanel";
 import { OrgMapOrbitRequisitionsForNode } from "./OrgMapOrbitRequisitions";
 import { useOrgMapSelection } from "../context/OrgMapSelectionContext";
 import { useOrgRevealHighlightKey } from "../context/OrgRevealHighlightContext";
+import { useOrgSkillNodeMarks } from "../context/OrgSkillFilterContext";
+import { OrgSkillMatchIndicators } from "./OrgSkillMatchIndicators";
 import { OrgMapNodePhoto } from "./OrgMapNodePhoto";
 import { OrgMapVacancyGlyph } from "./OrgMapVacancyGlyph";
 import {
@@ -110,6 +112,8 @@ function OrgMapNodeComponent({ id, data }: NodeProps) {
   ) && selectedPersonId != null;
   /** Posición recién localizada por el buscador (anillo temporal aditivo). */
   const isRevealHighlighted = useOrgRevealHighlightKey() === id;
+  /** Coincidencia con el filtro de skills (marca persistente, aditiva). */
+  const isSkillMatch = useOrgSkillNodeMarks(id).matched;
   const flowIdentity = useFlowAreaIdentity();
   const updateNodeInternals = useUpdateNodeInternals();
 
@@ -228,6 +232,7 @@ function OrgMapNodeComponent({ id, data }: NodeProps) {
       data-selected={isSelected ? "true" : "false"}
       data-org-node-key={id}
       data-reveal-highlight={isRevealHighlighted ? "true" : undefined}
+      data-skill-match={isSkillMatch ? "true" : undefined}
       aria-label={
         isVacancy
           ? `Plaza disponible: ${node.name}`
@@ -324,6 +329,7 @@ function OrgMapNodeComponent({ id, data }: NodeProps) {
           <div className="mt-1 flex max-w-full flex-col items-center gap-1">
             <AssignmentStatusBadge node={node} size="sm" />
             <WorkforceEventBadge node={node} size="sm" />
+            <OrgSkillMatchIndicators nodeKey={id} />
           </div>
         </div>
       </div>

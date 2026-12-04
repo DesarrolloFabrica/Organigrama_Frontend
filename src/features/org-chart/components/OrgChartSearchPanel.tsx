@@ -6,6 +6,9 @@ import {
 import type { OrgChartSearchHit } from "../types";
 import { isOrgNodeVacancy } from "../types";
 import { OrgMapVacancyGlyph } from "./OrgMapVacancyGlyph";
+import { useOrgSkillFilter } from "../context/OrgSkillFilterContext";
+import { useOrgSkillNameSearchQuery } from "../hooks/useOrgSkillTreeQueries";
+import { OrgSkillNameResults } from "./OrgSkillNameResults";
 
 const SEARCH_DEBOUNCE_MS = 280;
 
@@ -42,12 +45,22 @@ export function OrgChartSearchPanel({
   const trimmed = debouncedQuery.trim();
   const searchEnabled = trimmed.length >= 2;
 
+  // Con skills activas el texto se combina con ellas (nombre Y skills) en el
+  // servidor; sin skills, el buscador es exactamente el de siempre.
+  const skillFilter = useOrgSkillFilter();
+  const skillMode = Boolean(skillFilter?.active);
+  const skillSearch = useOrgSkillNameSearchQuery(
+    skillFilter?.state ?? { skills: [], domain: null, specialty: null },
+    debouncedQuery,
+    skillMode,
+  );
+
   const {
     data: results,
     isLoading,
     isError,
     error: searchError,
-  } = useOrgChartSearch(debouncedQuery);
+  } = useOrgChartSearch(skillMode ? "" : debouncedQuery);
 
   const hits = searchEnabled ? (results ?? []) : [];
   const showSearching = searchEnabled && isLoading && results === undefined;
@@ -57,15 +70,16 @@ export function OrgChartSearchPanel({
       : "Error al buscar en el organigrama"
     : null;
 
+  const skillSettled = skillSearch.data !== undefined || skillSearch.isError;
   useEffect(() => {
     if (!searchEnabled) {
       setOpen(false);
       return;
     }
-    if (results !== undefined || isError) {
+    if (skillMode ? skillSettled : results !== undefined || isError) {
       setOpen(true);
     }
-  }, [searchEnabled, results, isError]);
+  }, [searchEnabled, results, isError, skillMode, skillSettled]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -117,7 +131,16 @@ export function OrgChartSearchPanel({
           role="listbox"
           aria-label="Resultados de búsqueda"
         >
-          {showSearching ? (
+          {skillMode ? (
+            <OrgSkillNameResults
+              query={skillSearch}
+              onSelect={(personId) => {
+                onSelectHit(personId);
+                setOpen(false);
+                setQuery("");
+              }}
+            />
+          ) : showSearching ? (
             <p className="px-3 py-4 text-center text-xs text-slate-400">
               Buscando…
             </p>

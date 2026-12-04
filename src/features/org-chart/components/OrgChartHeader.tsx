@@ -7,6 +7,7 @@ import { OrganigramaOpLogo } from "../../../components/OrganigramaOpLogo";
 import { OrgChartConnectionStatus, type OrgChartConnState } from "./OrgChartConnectionStatus";
 
 import { OrgChartSearchPanel } from "./OrgChartSearchPanel";
+import { OrgSkillSearchField } from "./OrgSkillSearchField";
 
 import { LogoutButton } from "./LogoutButton";
 
@@ -84,7 +85,7 @@ function ContextBadge({ label }: { label: string }) {
 
   return (
 
-    <div className="hidden items-center justify-center md:flex">
+    <div className="hidden items-center justify-center xl:flex">
 
       <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/15 bg-cyan-950/35 px-3.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_0_28px_rgba(34,211,238,0.08)] ring-1 ring-white/[0.04]">
 
@@ -194,6 +195,8 @@ function HeaderToolbar({
 
             />
 
+            <OrgSkillSearchField inputId={`${searchInputId}-skill`} />
+
             <span
 
               className="hidden h-5 w-px shrink-0 bg-white/10 sm:block"
@@ -298,7 +301,7 @@ export function OrgChartHeader({
 
 
 
-      <div className="mx-auto flex h-[var(--app-header-h)] max-w-[90rem] flex-col gap-2 px-3 py-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-4 sm:px-5 sm:py-0 lg:px-8">
+      <div className="mx-auto flex h-[var(--app-header-h)] max-w-[90rem] flex-col gap-2 px-3 py-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4 sm:px-5 sm:py-0 lg:px-8">
 
         <OrgChartBrandHomeLink homeTo={homeTo} />
 
@@ -312,15 +315,21 @@ export function OrgChartHeader({
 
           {searchLayout === "stacked" ? (
 
-            <OrgChartSearchPanel
+            <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
 
-              inputId={searchInputId}
+              <OrgChartSearchPanel
 
-              className="w-full min-w-0 sm:max-w-xs"
+                inputId={searchInputId}
 
-              onSelectHit={onSelectSearchHit}
+                className="w-full min-w-0 flex-1 sm:max-w-xs"
 
-            />
+                onSelectHit={onSelectSearchHit}
+
+              />
+
+              <OrgSkillSearchField inputId={`${searchInputId}-skill`} />
+
+            </div>
 
           ) : null}
 

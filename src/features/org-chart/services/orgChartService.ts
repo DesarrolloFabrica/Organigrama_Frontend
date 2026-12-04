@@ -25,6 +25,16 @@ import type {
   DirectoryExportFormat,
 } from '../utils/directoryExportAccess'
 import { assertSafePersonVideoStreamPath } from '../utils/personVideoStreamUrl'
+import type {
+  OrgSkillCatalogParams,
+  OrgSkillCatalogResponse,
+  OrgSkillTreeSearchParams,
+  OrgSkillTreeSearchResponse,
+} from '../types/orgSkillTree'
+import {
+  buildSkillCatalogPath,
+  buildSkillTreeSearchPath,
+} from '../utils/orgSkillFilter'
 
 /**
  * Origen del API. En desarrollo suele ser el Nest en :3000.
@@ -36,6 +46,20 @@ const BASE_URL = (
 
 function withVersionQuery(path: string, options?: OrgChartRequestOptions): string {
   return buildVersionQuery(path, options)
+}
+
+/**
+ * Error HTTP del API del organigrama. Conserva el mensaje de siempre y añade
+ * el estado para distinguir, p. ej., falta de permisos (403) de un fallo de red.
+ */
+export class OrgChartHttpError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'OrgChartHttpError'
+    this.status = status
+  }
 }
 
 async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -50,7 +74,8 @@ async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
   })
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
-    throw new Error(
+    throw new OrgChartHttpError(
+      res.status,
       `HTTP ${res.status} en ${path}${detail ? `: ${detail.slice(0, 200)}` : ''}`,
     )
   }
@@ -140,6 +165,33 @@ export async function fetchOrgPersonLocations(
   const safeId = encodeURIComponent(personId)
   return getJson<OrgPersonLocationsResponse>(
     withVersionQuery(`/api/org-chart/person/${safeId}/locations`, options),
+    signal ? { signal } : undefined,
+  )
+}
+
+/**
+ * Skills en el árbol: coincidencias AND, marcas mínimas por nodo, conteos por
+ * rama y coordinación y una página de la lista (fase 2 del buscador de skills).
+ */
+export async function fetchOrgSkillTreeSearch(
+  params: OrgSkillTreeSearchParams,
+  options?: OrgChartRequestOptions,
+  signal?: AbortSignal,
+): Promise<OrgSkillTreeSearchResponse> {
+  return getJson<OrgSkillTreeSearchResponse>(
+    withVersionQuery(buildSkillTreeSearchPath(params), options),
+    signal ? { signal } : undefined,
+  )
+}
+
+/** Autocompletado de skills de todas las especialidades autorizadas. */
+export async function fetchOrgSkillCatalog(
+  params: OrgSkillCatalogParams,
+  options?: OrgChartRequestOptions,
+  signal?: AbortSignal,
+): Promise<OrgSkillCatalogResponse> {
+  return getJson<OrgSkillCatalogResponse>(
+    withVersionQuery(buildSkillCatalogPath(params), options),
     signal ? { signal } : undefined,
   )
 }

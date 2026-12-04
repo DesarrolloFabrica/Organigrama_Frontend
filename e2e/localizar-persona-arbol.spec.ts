@@ -65,15 +65,28 @@ async function search(page: Page, name: string) {
   await page.getByRole("button", { name: `Abrir ficha de ${name}`, exact: true }).click();
 }
 
-/** El elemento queda dentro del lienzo visible (la cámara lo encuadró). */
+/**
+ * El elemento queda dentro del lienzo visible (la cámara lo encuadró).
+ * El encuadre es una animación (~2 s cuando antes se abre un hub): se espera a
+ * que termine en vez de medir a mitad del movimiento.
+ */
 async function expectInsideCanvas(page: Page, nodeKey: string) {
-  const box = await page.locator(`[data-org-node-key="${nodeKey}"]`).first().boundingBox();
-  const canvas = await page.locator(".org-map-flow").boundingBox();
-  expect(box && canvas).toBeTruthy();
-  expect(box!.x).toBeGreaterThanOrEqual(canvas!.x - 1);
-  expect(box!.y).toBeGreaterThanOrEqual(canvas!.y - 1);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(canvas!.x + canvas!.width + 1);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(canvas!.y + canvas!.height + 1);
+  await expect
+    .poll(
+      async () => {
+        const box = await page.locator(`[data-org-node-key="${nodeKey}"]`).first().boundingBox();
+        const canvas = await page.locator(".org-map-flow").boundingBox();
+        if (!box || !canvas) return "sin medidas";
+        const inside =
+          box.x >= canvas.x - 1 &&
+          box.y >= canvas.y - 1 &&
+          box.x + box.width <= canvas.x + canvas.width + 1 &&
+          box.y + box.height <= canvas.y + canvas.height + 1;
+        return inside ? "dentro" : `fuera: ${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.width)}x${Math.round(box.height)}`;
+      },
+      { timeout: 5000 },
+    )
+    .toBe("dentro");
 }
 
 function countRequests(page: Page, fragment: string) {
