@@ -47,6 +47,7 @@ import { resolveNodeCoordinationContext } from "../features/org-chart/config/coo
 import { parseOrgMapNodeKey } from "../features/org-chart/utils/orgMapLayout";
 import { useOrgPersonLocator } from "../features/org-chart/hooks/useOrgPersonLocator";
 import { OrgPersonLocatorPanel } from "../features/org-chart/components/OrgPersonLocatorPanel";
+import { OrgSkillFilterPanel } from "../features/org-chart/components/OrgSkillFilterPanel";
 
 const MAP_MAX_LEVELS = 4;
 
@@ -403,6 +404,11 @@ function OrgChartExploreBody({ personId, relationId }: ExploreBodyProps) {
                 status={locator.status}
                 onChoose={locator.chooseLocation}
                 onDismiss={locator.dismiss}
+              />
+
+              <OrgSkillFilterPanel
+                onLocatePerson={locator.locatePerson}
+                belowBackButton
               />
 
               <div

@@ -1,0 +1,310 @@
+import { useMemo, useState } from "react";
+import { useOrgSkillFilter } from "../context/OrgSkillFilterContext";
+import {
+  describeSkillWarning,
+  droppedSkillKeys,
+  formatPeopleCount,
+  groupSkillTreePeople,
+  skillContextLabel,
+} from "../utils/orgSkillFilter";
+
+type Props = {
+  /** Localizador de la fase 1: carga niveles, expande, encuadra y abre la ficha. */
+  onLocatePerson: (personId: string) => void;
+  /** Páginas de equipo: debajo del botón «Volver». */
+  belowBackButton?: boolean;
+};
+
+/**
+ * Panel del filtro de skills sobre el árbol: skills elegidas (AND), totales,
+ * avisos y la lista agrupada por coordinación. Cada resultado se ubica con el
+ * localizador de la fase 1 (no duplica la navegación). Sin filtros activos no
+ * se muestra.
+ */
+export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }: Props) {
+  const filter = useOrgSkillFilter();
+  const [collapsed, setCollapsed] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const data = filter?.data;
+  const groups = useMemo(
+    () => (data ? groupSkillTreePeople(data.people) : []),
+    [data],
+  );
+  if (!filter || !filter.active) return null;
+  const { state, dispatch, status, isFetching, page, setPage, retry } = filter;
+
+  const labels = new Map(state.skills.map((s) => [s.key, s.skill.label]));
+  const dropped = droppedSkillKeys(state, data);
+  const total = data?.total ?? 0;
+  const lastSkill = state.skills[state.skills.length - 1];
+
+  return (
+    <section
+      className={[
+        "org-skill-filter-panel pointer-events-auto absolute left-3 z-[25] flex w-[min(calc(100%-1.5rem),22rem)] flex-col overflow-hidden rounded-xl border border-amber-300/20 bg-[#0b1224]/92 text-slate-200 shadow-[0_18px_48px_-18px_rgba(0,0,0,0.7)] backdrop-blur-xl sm:left-4",
+        belowBackButton
+          ? "top-[4.25rem] max-h-[calc(100%-11rem)]"
+          : "top-3 max-h-[calc(100%-7.5rem)] sm:top-4",
+      ].join(" ")}
+      aria-label="Filtro de skills en el árbol"
+      data-skill-status={status}
+    >
+      <header className="flex items-center gap-2 border-b border-white/5 px-3 py-2">
+        <span className="text-amber-200/90" aria-hidden>
+          ◆
+        </span>
+        <h2 className="min-w-0 flex-1 truncate font-mono text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-amber-100/90">
+          Skills en el árbol
+        </h2>
+        {isFetching ? (
+          <span className="text-[10px] text-slate-400" role="status">
+            Actualizando…
+          </span>
+        ) : null}
+        <button
+          type="button"
+          className="rounded-md px-2 py-1 text-[11px] text-slate-300 hover:bg-white/5 hover:text-white"
+          onClick={() => {
+            setListOpen(false);
+            dispatch({ type: "clear" });
+          }}
+        >
+          Limpiar
+        </button>
+        <button
+          type="button"
+          className="rounded-md px-1.5 py-1 text-[11px] text-slate-400 hover:bg-white/5 hover:text-white"
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? "Mostrar filtro de skills" : "Contraer filtro de skills"}
+          onClick={() => setCollapsed((v) => !v)}
+        >
+          {collapsed ? "▾" : "▴"}
+        </button>
+      </header>
+
+      {!collapsed ? (
+        <div className="min-h-0 overflow-y-auto px-3 py-2 text-xs">
+          <ul className="flex flex-wrap gap-1.5" aria-label="Skills seleccionadas">
+            {state.skills.map((s) => (
+              <li
+                key={s.key}
+                className={[
+                  "org-skill-filter-chip flex max-w-full items-start gap-1 rounded-lg border px-2 py-1",
+                  dropped.includes(s.key)
+                    ? "border-rose-400/30 bg-rose-950/30 line-through decoration-rose-300/60"
+                    : "border-amber-300/25 bg-amber-400/10",
+                ].join(" ")}
+                data-skill-key={s.key}
+              >
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-amber-50">
+                    {s.skill.label}
+                  </span>
+                  <span className="block truncate text-[9.5px] text-slate-400">
+                    {skillContextLabel(s)}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 rounded px-1 text-slate-300 hover:bg-white/10 hover:text-white"
+                  aria-label={`Quitar skill ${s.skill.label}`}
+                  onClick={() => dispatch({ type: "remove", key: s.key })}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+            {state.domain ? (
+              <li className="flex items-center gap-1 rounded-lg border border-cyan-300/20 bg-cyan-400/10 px-2 py-1">
+                <span className="truncate">
+                  Dominio: {state.domain.label}
+                  {state.specialty ? ` · ${state.specialty.label}` : ""}
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 rounded px-1 text-slate-300 hover:bg-white/10 hover:text-white"
+                  aria-label="Quitar filtro de dominio y especialidad"
+                  onClick={() => dispatch({ type: "setDomain", domain: null })}
+                >
+                  ×
+                </button>
+              </li>
+            ) : null}
+          </ul>
+          {state.skills.length > 1 ? (
+            <p className="mt-1.5 text-[10px] text-slate-400">
+              Se muestran personas que cumplen todas las skills a la vez.
+            </p>
+          ) : null}
+
+          {data?.warnings.length ? (
+            <ul className="mt-2 space-y-1 text-[10.5px] text-rose-200/90" role="alert">
+              {data.warnings.map((w) => (
+                <li key={`${w.code}:${w.value}`}>{describeSkillWarning(w, labels)}</li>
+              ))}
+            </ul>
+          ) : null}
+
+          {status === "loading" ? (
+            <p className="mt-3 text-slate-400" role="status">
+              Buscando coincidencias…
+            </p>
+          ) : null}
+
+          {status === "forbidden" ? (
+            <p className="mt-3 text-rose-200/90" role="alert">
+              No tienes permiso para consultar competencias en esta versión del organigrama.
+            </p>
+          ) : null}
+
+          {status === "error" ? (
+            <div className="mt-3" role="alert">
+              <p className="text-rose-200/90">No se pudo consultar las coincidencias.</p>
+              <button
+                type="button"
+                className="mt-1.5 rounded-full border border-white/15 px-3 py-1 text-[11px] hover:bg-white/10"
+                onClick={retry}
+              >
+                Reintentar
+              </button>
+            </div>
+          ) : null}
+
+          {status === "ready" && data ? (
+            <div className="mt-3" data-skill-total={total}>
+              {data.active && total > 0 ? (
+                <>
+                  <p className="text-sm font-semibold text-slate-50" role="status">
+                    {formatPeopleCount(total)} con coincidencia
+                  </p>
+                  <p className="mt-0.5 text-[10.5px] text-slate-400">
+                    {data.locatedTotal} en el árbol
+                    {data.unlocatedTotal > 0
+                      ? ` · ${data.unlocatedTotal} sin posición vigente`
+                      : ""}
+                    . Las ramas muestran cuántas hay debajo, aunque no estén abiertas.
+                  </p>
+                </>
+              ) : data.active ? (
+                <div role="status">
+                  <p className="font-semibold text-slate-100">Sin coincidencias</p>
+                  <p className="mt-0.5 text-[10.5px] text-slate-400">
+                    Ningún perfil publicado cumple todos los criterios.
+                  </p>
+                  {state.skills.length > 1 && lastSkill ? (
+                    <button
+                      type="button"
+                      className="mt-1.5 rounded-full border border-white/15 px-3 py-1 text-[11px] hover:bg-white/10"
+                      onClick={() => dispatch({ type: "remove", key: lastSkill.key })}
+                    >
+                      Quitar «{lastSkill.skill.label}»
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              <p className="mt-2 text-[10px] leading-snug text-slate-500">
+                Se evaluaron {data.authorizedUniverseTotal} perfiles MC1 publicados
+                dentro de tu alcance. Quien no tiene perfil publicado no aparece,
+                lo que no significa que carezca de la skill.
+              </p>
+
+              {total > 0 ? (
+                <button
+                  type="button"
+                  className="mt-2 w-full rounded-md border border-amber-300/25 bg-amber-400/10 py-1.5 text-[11px] font-medium text-amber-50 hover:bg-amber-400/15"
+                  aria-expanded={listOpen}
+                  onClick={() => setListOpen((v) => !v)}
+                >
+                  {listOpen ? "Ocultar lista" : "Ver lista por coordinación"}
+                </button>
+              ) : null}
+
+              {listOpen && total > 0 ? (
+                <div className="mt-2" aria-label="Personas con coincidencia">
+                  {groups.map((group) => {
+                    const count = data.coordinations.find(
+                      (c) =>
+                        c.kind === group.ref.kind &&
+                        c.areaName === group.ref.areaName &&
+                        c.headPersonId === group.ref.headPersonId,
+                    )?.count;
+                    return (
+                      <section key={group.key} className="mb-2" data-skill-group={group.label}>
+                        <h3 className="flex items-baseline gap-1.5 border-b border-white/5 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                          <span className="truncate">
+                            {group.label}
+                            {group.headName ? ` · ${group.headName}` : ""}
+                          </span>
+                          {count !== undefined ? (
+                            <span className="ml-auto shrink-0 font-mono text-slate-500">
+                              {count}
+                            </span>
+                          ) : null}
+                        </h3>
+                        <ul>
+                          {group.people.map((person) => (
+                            <li key={person.personId}>
+                              <button
+                                type="button"
+                                className="flex w-full items-start gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-white/5"
+                                aria-label={`Ubicar a ${person.displayName} en el árbol`}
+                                onClick={() => onLocatePerson(person.personId)}
+                              >
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-[12px] font-medium text-slate-100">
+                                    {person.displayName}
+                                  </span>
+                                  <span className="block truncate text-[10px] text-slate-400">
+                                    {person.jobTitle ?? "Sin cargo registrado"}
+                                    {person.locations.length > 1
+                                      ? ` · ${person.locations.length} posiciones`
+                                      : person.locations[0]?.bossName
+                                        ? ` · Equipo de ${person.locations[0].bossName}`
+                                        : ""}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 pt-0.5 text-[10px] text-amber-200/80" aria-hidden>
+                                  {person.locations.length > 0 ? "Ubicar" : "Ficha"}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    );
+                  })}
+                  {data.pagination.totalPages > 1 ? (
+                    <nav
+                      className="mt-1 flex items-center justify-between gap-2 text-[11px]"
+                      aria-label="Páginas de la lista de skills"
+                    >
+                      <button
+                        type="button"
+                        className="rounded-md border border-white/10 px-2 py-1 disabled:opacity-40"
+                        disabled={page <= 1 || isFetching}
+                        onClick={() => setPage(page - 1)}
+                      >
+                        Anterior
+                      </button>
+                      <span className="text-slate-400">
+                        Página {data.pagination.page} de {data.pagination.totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        className="rounded-md border border-white/10 px-2 py-1 disabled:opacity-40"
+                        disabled={page >= data.pagination.totalPages || isFetching}
+                        onClick={() => setPage(page + 1)}
+                      >
+                        Siguiente
+                      </button>
+                    </nav>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}

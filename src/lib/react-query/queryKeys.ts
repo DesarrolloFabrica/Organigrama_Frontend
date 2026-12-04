@@ -120,6 +120,45 @@ export const orgQueryKeys = {
       skillCodes.join(","),
       page,
     ] as const,
+  /** Skills en el árbol (incluye la combinación nombre + skills). */
+  skillTreeSearch: (
+    skillKeys: string[],
+    domainCode: string | null,
+    specialtyCode: string | null,
+    q: string | null,
+    page: number,
+    pageSize: number,
+    versionId?: number,
+    scopeVersionId?: OrgChartScopeVersionKey,
+  ) =>
+    [
+      "org-skill-tree",
+      "search",
+      versionId ?? null,
+      scopeVersionId ?? null,
+      skillKeys.join(","),
+      domainCode,
+      specialtyCode,
+      q,
+      page,
+      pageSize,
+    ] as const,
+  skillCatalog: (
+    q: string,
+    domainCode: string | null,
+    specialtyCode: string | null,
+    versionId?: number,
+    scopeVersionId?: OrgChartScopeVersionKey,
+  ) =>
+    [
+      "org-skill-tree",
+      "catalog",
+      versionId ?? null,
+      scopeVersionId ?? null,
+      q,
+      domainCode,
+      specialtyCode,
+    ] as const,
   search: (
     query: string,
     versionId?: number,
@@ -157,7 +196,7 @@ export const orgQueryKeys = {
   /** Prefijos para invalidar familias de queries del organigrama. */
   allNodes: ["org-node"] as const,
   allPersonDetails: ["org-person-detail"] as const,
-  allOrgData: ["org-root", "org-node", "org-children", "org-summary", "org-person-detail", "org-search", "org-person-locations"] as const,
+  allOrgData: ["org-root", "org-node", "org-children", "org-summary", "org-person-detail", "org-search", "org-person-locations", "org-skill-tree"] as const,
 };
 
 export const profileQueryKeys = {

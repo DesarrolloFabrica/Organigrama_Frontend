@@ -1,0 +1,519 @@
+/**
+ * Buscador de skills en el árbol (fase 2 del buscador de skills).
+ *
+ * SOLO contra una instancia QA aislada con datos sintéticos
+ * (backend-localizacion/test/qa/skills-tree/README.md). Exige las URLs
+ * explícitas y se niega a correr contra los puertos de la versión robusta,
+ * que apunta a producción.
+ *
+ *   SMOKE_FRONTEND_URL=http://localhost:5187 SMOKE_API_BASE_URL=http://localhost:3063 \
+ *     npx playwright test e2e/skills-arbol.spec.ts
+ */
+import { expect, test, type Page, type Request } from "@playwright/test";
+
+const FRONTEND = process.env.SMOKE_FRONTEND_URL?.trim() ?? "";
+const API = process.env.SMOKE_API_BASE_URL?.trim() ?? "";
+const DIRECTORA = "qa_sintetico_directora@cun.edu.co";
+/** Coordinador sin permisos globales: su universo es él y sus descendientes. */
+const COORDINADOR = "qa_sintetico_coord1@cun.edu.co";
+const SIN_PERMISOS = "qa_sintetico_sinpermisos@cun.edu.co";
+const FORBIDDEN_PORTS = [":5173", ":5174", ":3000", ":3001"];
+
+test.skip(
+  !FRONTEND ||
+    !API ||
+    FORBIDDEN_PORTS.some((p) => FRONTEND.includes(p) || API.includes(p)),
+  "Requiere SMOKE_FRONTEND_URL y SMOKE_API_BASE_URL de una instancia QA aislada.",
+);
+
+const SEARCH_API = "**/api/org-chart/competency-tree-search*";
+
+async function login(page: Page, email = DIRECTORA) {
+  const res = await fetch(`${API}/api/auth/dev-login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  expect(res.ok, "dev-login de la base QA").toBe(true);
+  const { accessToken, user } = (await res.json()) as {
+    accessToken: string;
+    user: unknown;
+  };
+  await page.goto(`${FRONTEND}/`);
+  await page.evaluate(
+    ({ accessToken, user }) => {
+      sessionStorage.clear();
+      sessionStorage.setItem("organigrama.accessToken", accessToken);
+      sessionStorage.setItem("organigrama.authUser", JSON.stringify(user));
+    },
+    { accessToken, user },
+  );
+}
+
+async function openMain(page: Page) {
+  await page.goto(`${FRONTEND}/org`);
+  await expect(page.locator(".org-map-flow")).toBeVisible();
+  await expect(page.locator('[data-org-node-key="1144"]')).toBeVisible();
+}
+
+const skillInput = (page: Page) =>
+  page.getByRole("combobox", { name: "Buscar skill" });
+const panel = (page: Page) =>
+  page.getByRole("region", { name: "Filtro de skills en el árbol" });
+const detail = (page: Page) =>
+  page.locator('aside[aria-label="Ficha técnica de la persona"]');
+const card = (page: Page, nodeKey: string) =>
+  page.locator(`[data-org-node-key="${nodeKey}"]`).first();
+const branchCount = (page: Page, nodeKey: string) =>
+  card(page, nodeKey).locator("[data-skill-branch-count]").first();
+
+/** Escribe, espera la sugerencia exacta y la agrega. */
+async function addSkill(page: Page, typed: string, label: string, context?: RegExp) {
+  await skillInput(page).fill(typed);
+  const option = page.getByRole("button", {
+    name: context
+      ? new RegExp(`^Agregar skill ${label} \\(.*${context.source}.*\\)$`)
+      : new RegExp(`^Agregar skill ${label} \\(`),
+  });
+  await option.click();
+}
+
+async function expectTotal(page: Page, total: number) {
+  await expect(panel(page).locator(`[data-skill-total="${total}"]`)).toBeVisible();
+}
+
+async function openList(page: Page) {
+  await panel(page).getByRole("button", { name: "Ver lista por coordinación" }).click();
+}
+
+const listItems = (page: Page) =>
+  panel(page).getByRole("button", { name: /^Ubicar a / });
+
+type SearchResponse = {
+  total: number;
+  locatedTotal: number;
+  authorizedUniverseTotal: number;
+  branches: Record<string, number>;
+  people: { personId: string }[];
+};
+
+/**
+ * Espera la respuesta de la consulta principal (sin nombre) que hace la propia
+ * interfaz, con la versión que tenga seleccionada. Los totales esperados salen
+ * de ahí: no se fijan en la prueba.
+ */
+async function nextMainSearch(page: Page, action: () => Promise<void>) {
+  const pending = page.waitForResponse(
+    (r) =>
+      r.url().includes("/api/org-chart/competency-tree-search") &&
+      !new URL(r.url()).searchParams.has("q") &&
+      r.ok(),
+  );
+  await action();
+  return (await (await pending).json()) as SearchResponse;
+}
+
+function countRequests(page: Page, fragment: string) {
+  const seen: string[] = [];
+  const listener = (req: Request) => {
+    if (req.url().includes(fragment)) seen.push(req.url());
+  };
+  page.on("request", listener);
+  return { seen, stop: () => page.off("request", listener) };
+}
+
+test.describe("Skills en el árbol", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  test("1 · búsqueda directa por skill, sin elegir dominio", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await expect(panel(page)).toHaveCount(0);
+    await addSkill(page, "power", "Power BI QA");
+    await expectTotal(page, 8);
+    await expect(panel(page)).toContainText("Business Intelligence · Datos y analítica");
+    await expect(branchCount(page, "1144")).toHaveAttribute("data-skill-branch-count", "8");
+  });
+
+  test("2 · autocompletado con el catálogo QA: tildes, contexto y nombres repetidos", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await skillInput(page).fill("DOCUMENTACION");
+    const list = page.getByRole("listbox", { name: "Skills sugeridas" });
+    await expect(list.getByRole("option")).toHaveCount(2);
+    await expect(list).toContainText("Ingeniería Frontend · Ingeniería de software");
+    await expect(list).toContainText("Gestión de proyectos · Gestión de proyectos y programas");
+    await expect(list.getByText("mismo nombre en otra especialidad")).toHaveCount(2);
+    // Teclado: flecha abajo + Enter elige la segunda.
+    await skillInput(page).press("ArrowDown");
+    await skillInput(page).press("Enter");
+    await expect(panel(page).locator("[data-skill-key]")).toHaveCount(1);
+    // Sin coincidencias en el catálogo.
+    await skillInput(page).fill("zzzz");
+    await expect(page.getByText(/Ninguna skill publicada coincide/)).toBeVisible();
+  });
+
+  test("3 y 4 · varias skills con AND y eliminación individual", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await addSkill(page, "power", "Power BI QA");
+    await expectTotal(page, 8);
+    await addSkill(page, "excel", "Excel avanzado QA");
+    await expectTotal(page, 5);
+    await expect(panel(page)).toContainText("cumplen todas las skills a la vez");
+    await openList(page);
+    await expect(listItems(page)).toHaveCount(5);
+    await expect(panel(page)).not.toContainText("Analista Contenidos QA Uno"); // solo Power BI
+    await expect(panel(page)).not.toContainText("Desarrolladora QA");
+    await panel(page).getByRole("button", { name: "Quitar skill Power BI QA" }).click();
+    await expectTotal(page, 5); // Excel solo: las mismas 5
+    await expect(panel(page).locator("[data-skill-key]")).toHaveCount(1);
+  });
+
+  test("5 · skills de distintas especialidades y dominios", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await addSkill(page, "power", "Power BI QA");
+    await addSkill(page, "documentacion", "Documentación técnica QA", /Gestión de proyectos ·/);
+    await expectTotal(page, 2); // Analista Contenidos QA Dos y Analista Compartida QA
+    await openList(page);
+    await expect(panel(page)).toContainText("Analista Contenidos QA Dos");
+    await expect(panel(page)).toContainText("Analista Compartida QA");
+    await panel(page).getByRole("button", { name: "Limpiar" }).click();
+    await addSkill(page, "react", "React");
+    await addSkill(page, "power", "Power BI QA");
+    await expectTotal(page, 1);
+    await openList(page);
+    await expect(listItems(page)).toHaveText([/Desarrolladora QA/]);
+  });
+
+  test("6 · nombre Y skills; sin skills el buscador de personas es el de siempre", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    const people = page.locator('input[type="search"]').first();
+    await addSkill(page, "power", "Power BI QA");
+    await expectTotal(page, 8);
+    await people.fill("Analista Contenidos");
+    await expect(page.getByText("◆ Con la skill activa")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Abrir ficha de Analista Contenidos QA/ })).toHaveCount(2);
+    await people.fill("Líder Contenidos");
+    await expect(page.getByText("Nadie con ese nombre cumple las skills activas.")).toBeVisible();
+    await panel(page).getByRole("button", { name: "Limpiar" }).click();
+    await people.fill("Líder Contenidos QA");
+    await expect(page.getByRole("button", { name: "Abrir ficha de Líder Contenidos QA", exact: true })).toBeVisible();
+    await expect(page.getByText("◆ Con la skill activa")).toHaveCount(0);
+  });
+
+  test("7 · cero coincidencias con acción para ampliar", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await addSkill(page, "react", "React");
+    await addSkill(page, "excel", "Excel avanzado QA");
+    await expectTotal(page, 0);
+    await expect(panel(page).getByText("Sin coincidencias")).toBeVisible();
+    await expect(page.locator("[data-skill-branch-count]")).toHaveCount(0);
+    await panel(page).getByRole("button", { name: "Quitar «Excel avanzado QA»" }).click();
+    await expect(panel(page).locator("[data-skill-total]")).not.toHaveAttribute("data-skill-total", "0");
+  });
+
+  test("8 · sin perfil publicado: no se oculta ni se marca; los no publicados no cuentan", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await addSkill(page, "power", "Power BI QA");
+    await expectTotal(page, 8);
+    await expect(panel(page)).toContainText("lo que no significa que carezca de la skill");
+    await openList(page);
+    // Monitora Especializaciones QA tiene Power BI en un perfil NO publicado.
+    await expect(panel(page)).not.toContainText("Monitora Especializaciones QA");
+    // La Directora no tiene perfil: su tarjeta sigue en el árbol, sin «Coincide».
+    await card(page, "1144").getByRole("button", { name: "Expandir equipo en panel" }).click();
+    await expect(card(page, "900100::9")).toBeVisible();
+    await expect(card(page, "900100::9")).not.toHaveAttribute("data-skill-match", "true");
+  });
+
+  test("9, 10 y 14 · ramas contraídas y no cargadas: contadores y resaltado persistente", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    const fabricaChildren = countRequests(page, "/api/org-chart/children/900145");
+    await addSkill(page, "power", "Power BI QA");
+    await expectTotal(page, 8);
+    await card(page, "1144").getByRole("button", { name: "Expandir equipo en panel" }).click();
+    await expect(branchCount(page, "900100::9")).toHaveAttribute("data-skill-branch-count", "8");
+    await card(page, "900100::9").getByRole("button", { name: "Expandir equipo en panel" }).click();
+    // Mini tarjeta del hub: coincidencia propia, persistente.
+    await expect(page.locator('[data-org-node-key="900162::51"][data-skill-match="true"]')).toBeVisible();
+    // Fábrica: su equipo no está cargado y aun así cuenta 4.
+    await expect(branchCount(page, "900145::31")).toHaveAttribute("data-skill-branch-count", "4");
+    fabricaChildren.stop();
+    expect(fabricaChildren.seen).toHaveLength(0);
+    // No se expandieron ramas por su cuenta.
+    await expect(page.locator('[data-org-node-key="900147::33"]')).toHaveCount(0);
+    await page.waitForTimeout(3600);
+    await expect(page.locator('[data-org-node-key="900162::51"][data-skill-match="true"]')).toBeVisible();
+  });
+
+  test("11 y 15 · ubicar desde la lista; varias posiciones abren el selector de la fase 1", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await addSkill(page, "power", "Power BI QA");
+    await openList(page);
+    await panel(page).getByRole("button", { name: "Ubicar a Desarrolladora QA en el árbol" }).click();
+    const target = page.locator('[data-org-node-key="900150::37"]').first();
+    await expect(target).toHaveAttribute("data-reveal-highlight", "true");
+    await expect(target).toHaveAttribute("data-skill-match", "true");
+    await expect(detail(page)).toContainText("Desarrolladora QA");
+    // Tras el anillo temporal queda la marca persistente.
+    await expect(target).not.toHaveAttribute("data-reveal-highlight", "true", { timeout: 6000 });
+    await expect(target).toHaveAttribute("data-skill-match", "true");
+
+    await openList(page);
+    await expect(panel(page)).toContainText("2 posiciones");
+    await panel(page).getByRole("button", { name: "Ubicar a Analista QA Dos Jefes en el árbol" }).click();
+    await expect(page.getByRole("dialog", { name: /Posiciones de Analista QA Dos Jefes/ })).toBeVisible();
+  });
+
+  test("12 · una persona por rama aunque tenga dos posiciones", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await addSkill(page, "power", "Power BI QA");
+    await addSkill(page, "excel", "Excel avanzado QA");
+    await expectTotal(page, 5);
+    await card(page, "1144").getByRole("button", { name: "Expandir equipo en panel" }).click();
+    // Analista QA Dos Jefes (dos posiciones) y Analista Compartida QA (dos
+    // posiciones) cuentan una vez en la rama de la Directora.
+    await expect(branchCount(page, "900100::9")).toHaveAttribute("data-skill-branch-count", "5");
+    await card(page, "900100::9").getByRole("button", { name: "Expandir equipo en panel" }).click();
+    await expect(branchCount(page, "900101::1")).toHaveAttribute("data-skill-branch-count", "1");
+    await expect(branchCount(page, "900102::2")).toHaveAttribute("data-skill-branch-count", "1");
+  });
+
+  test("13 · más de 50 coincidencias: total global, paginación y conteos", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    const result = await nextMainSearch(page, () =>
+      addSkill(page, "comunic", "Comunicación efectiva QA"),
+    );
+    expect(result.total).toBeGreaterThan(50);
+    expect(result.people).toHaveLength(50);
+    const pages = Math.ceil(result.total / 50);
+    await expectTotal(page, result.total);
+    // La Directora General no tiene perfil: su rama cuenta a todos los ubicados.
+    expect(result.branches["1144"]).toBe(result.locatedTotal);
+    await expect(branchCount(page, "1144")).toHaveAttribute(
+      "data-skill-branch-count",
+      String(result.locatedTotal),
+    );
+    await openList(page);
+    await expect(listItems(page)).toHaveCount(50);
+    await expect(panel(page)).toContainText(`Página 1 de ${pages}`);
+    const second = await nextMainSearch(page, () =>
+      panel(page).getByRole("button", { name: "Siguiente" }).click(),
+    );
+    expect(second.total).toBe(result.total);
+    await expect(panel(page)).toContainText(`Página 2 de ${pages}`);
+    await expect(listItems(page)).toHaveCount(Math.min(50, result.total - 50));
+    // El total y los contadores no dependen de la página.
+    await expectTotal(page, result.total);
+    await expect(branchCount(page, "1144")).toHaveAttribute(
+      "data-skill-branch-count",
+      String(result.locatedTotal),
+    );
+  });
+
+  test("16 · limpiar retira marcas y contadores sin cerrar lo expandido", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await addSkill(page, "power", "Power BI QA");
+    await card(page, "1144").getByRole("button", { name: "Expandir equipo en panel" }).click();
+    await card(page, "900100::9").getByRole("button", { name: "Expandir equipo en panel" }).click();
+    await expect(page.locator('[data-skill-match="true"]').first()).toBeVisible();
+    await panel(page).getByRole("button", { name: "Limpiar" }).click();
+    await expect(panel(page)).toHaveCount(0);
+    await expect(page.locator('[data-skill-match="true"]')).toHaveCount(0);
+    await expect(page.locator("[data-skill-branch-count]")).toHaveCount(0);
+    await expect(page.locator('[data-org-node-key="900162::51"]')).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem("organigrama.skillFilter.v1"))).toBeNull();
+  });
+
+  test("17 · cambios rápidos: una respuesta lenta anterior no pisa la última", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await page.route(SEARCH_API, async (route) => {
+      const url = route.request().url();
+      if (url.includes("power_bi_qa") && !url.includes("excel_avanzado_qa")) {
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      await route.continue();
+    });
+    await addSkill(page, "power", "Power BI QA");
+    await addSkill(page, "excel", "Excel avanzado QA");
+    await expectTotal(page, 5);
+    await page.waitForTimeout(2000);
+    await expectTotal(page, 5);
+    await expect(branchCount(page, "1144")).toHaveAttribute("data-skill-branch-count", "5");
+  });
+
+  test("navegación con una consulta pendiente: el resultado llega a la página nueva", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    // Solo se demora la consulta principal (sin nombre).
+    await page.route(SEARCH_API, async (route) => {
+      if (!new URL(route.request().url()).searchParams.has("q")) {
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+      await route.continue();
+    });
+    await addSkill(page, "power", "Power BI QA");
+    await expect(panel(page).getByText("Buscando coincidencias…")).toBeVisible();
+    // Navegación dentro de la app (localizador) con la consulta en curso.
+    await page.locator('input[type="search"]').first().fill("Analista Contenidos QA Uno");
+    await page
+      .getByRole("button", { name: "Abrir ficha de Analista Contenidos QA Uno", exact: true })
+      .click();
+    await page.waitForURL(/\/org\/team\/900146/);
+    await expectTotal(page, 8);
+    await expect(page.locator('[data-org-node-key="900147::33"][data-skill-match="true"]')).toBeVisible();
+  });
+
+  test("18 · error de red con reintento", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await page.route(SEARCH_API, (route) => route.abort("failed"));
+    await addSkill(page, "power", "Power BI QA");
+    await expect(panel(page).getByRole("alert")).toContainText("No se pudo consultar", { timeout: 15000 });
+    await page.unroute(SEARCH_API);
+    await panel(page).getByRole("button", { name: "Reintentar" }).click();
+    await expectTotal(page, 8);
+  });
+
+  test("19 · permisos: cada usuario solo ve su universo de ficha completa", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    const all = await nextMainSearch(page, () => addSkill(page, "power", "Power BI QA"));
+    await login(page, COORDINADOR);
+    await openMain(page);
+    const own = await nextMainSearch(page, () => addSkill(page, "power", "Power BI QA"));
+    // Su universo es menor que el de la Directora y la interfaz muestra solo ese.
+    expect(own.authorizedUniverseTotal).toBeLessThan(all.authorizedUniverseTotal);
+    expect(own.total).toBeLessThan(all.total);
+    await expectTotal(page, own.total);
+    await expect(branchCount(page, "1144")).toHaveAttribute(
+      "data-skill-branch-count",
+      String(own.branches["1144"]),
+    );
+    // Nadie fuera de su universo aparece en la lista.
+    await openList(page);
+    await expect(listItems(page)).toHaveCount(own.people.length);
+    // Mapeo de procesos QA solo existe fuera de su alcance.
+    await skillInput(page).fill("mapeo");
+    await expect(page.getByText(/Ninguna skill publicada coincide/)).toBeVisible();
+  });
+
+  test("19 · sin universo autorizado o 403: nada se revela", async ({ page }) => {
+    await login(page, SIN_PERMISOS);
+    await openMain(page);
+    await skillInput(page).fill("power");
+    await expect(page.getByText(/Ninguna skill publicada coincide/)).toBeVisible();
+    await login(page);
+    await openMain(page);
+    await page.route(SEARCH_API, (route) => route.fulfill({ status: 403, body: "{}" }));
+    await addSkill(page, "power", "Power BI QA");
+    await expect(panel(page).getByRole("alert")).toContainText("No tienes permiso");
+    await expect(page.locator("[data-skill-branch-count]")).toHaveCount(0);
+  });
+
+  test("20 · los filtros siguen activos entre el mapa y las páginas de equipo", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await addSkill(page, "power", "Power BI QA");
+    await expectTotal(page, 8);
+    // Navegación dentro de la app: el localizador lleva a la página de equipo.
+    await openList(page);
+    await panel(page)
+      .getByRole("button", { name: "Ubicar a Analista Contenidos QA Uno en el árbol" })
+      .click();
+    await page.waitForURL(/\/org\/team\/900146/);
+    await expectTotal(page, 8);
+    await expect(panel(page).locator("[data-skill-key]")).toHaveCount(1);
+    await expect(
+      page.locator('[data-org-node-key="900148::34"][data-skill-match="true"]'),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Volver" }).click();
+    await expect(page).not.toHaveURL(/\/org\/team\/900146/);
+    await expectTotal(page, 8);
+    // Recargar la pestaña conserva la selección.
+    await page.reload();
+    await expectTotal(page, 8);
+  });
+
+  test("cambio de versión: se vuelve a consultar y no quedan marcas de la anterior", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await addSkill(page, "power", "Power BI QA");
+    await expectTotal(page, 8);
+    // QA tiene una versión global y un overlay de la coordinación de 900104;
+    // el selector del overlay solo aparece en la página de esa coordinación.
+    const globalSelect = page.getByLabel(/Versión del organigrama/);
+    const globalOptions = await globalSelect.locator("option").count();
+    if (globalOptions < 2) {
+      await page.goto(`${FRONTEND}/org/team/900104`);
+      await expectTotal(page, 8);
+    }
+    const select =
+      globalOptions > 1
+        ? globalSelect
+        : page.locator('[aria-label^="Versionamiento de "] select').first();
+    await expect(select).toBeVisible();
+    const options = await select.locator("option").count();
+    const requests = countRequests(page, "/api/org-chart/competency-tree-search");
+    test.skip(options < 2, "La base QA solo tiene una versión.");
+    const current = await select.inputValue();
+    const other = await select.locator("option").evaluateAll(
+      (opts, cur) => (opts as HTMLOptionElement[]).map((o) => o.value).find((v) => v !== cur),
+      current,
+    );
+    await select.selectOption(other!);
+    await expect.poll(() => requests.seen.length).toBeGreaterThan(0);
+    await expect(panel(page).locator("[data-skill-key]")).toHaveCount(1);
+    await expect(panel(page)).toHaveAttribute("data-skill-status", /ready|forbidden|error/);
+    requests.stop();
+  });
+
+  test("cabecera estrecha: el campo de skills se abre desde ◆ sin montarse sobre el de personas", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await login(page);
+    await openMain(page);
+    await expect(skillInput(page)).toBeHidden();
+    const toggle = page.getByRole("button", { name: "Abrir búsqueda de skills" });
+    const person = page.locator('input[type="search"]').first();
+    const [tb, pb] = [await toggle.boundingBox(), await person.boundingBox()];
+    expect(tb!.x).toBeGreaterThanOrEqual(pb!.x + pb!.width);
+    await toggle.click();
+    await expect(skillInput(page)).toBeFocused();
+    await addSkill(page, "power", "Power BI QA");
+    await expectTotal(page, 8);
+    // Al elegir se cierra y el botón muestra cuántas skills hay activas.
+    await expect(skillInput(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: "Abrir búsqueda de skills" })).toContainText("1");
+  });
+
+  test("21 · el explorador de competencias sigue disponible", async ({ page }) => {
+    await login(page);
+    await page.goto(`${FRONTEND}/org/competency-explorer`);
+    await expect(page.getByText(/Datos y analítica/).first()).toBeVisible({ timeout: 15000 });
+  });
+
+  test("23 · vacantes de Orbit intactas con filtros activos", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    const result = await nextMainSearch(page, () =>
+      addSkill(page, "comunic", "Comunicación efectiva QA"),
+    );
+    await page.goto(`${FRONTEND}/org/team/900155?relationId=38`);
+    await expect(page.locator("section[data-orbit-requisitions]").first()).toBeVisible();
+    await expect(page.locator('[data-org-node-key="900156::39"][data-skill-match="true"]')).toBeVisible();
+    await expectTotal(page, result.total);
+  });
+});

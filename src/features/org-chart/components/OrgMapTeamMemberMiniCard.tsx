@@ -22,6 +22,8 @@ import {
 import { resolveCoordinationEmblem } from "../config/coordinationEmblems";
 import { useOrgMapSelection } from "../context/OrgMapSelectionContext";
 import { useOrgRevealHighlightKey } from "../context/OrgRevealHighlightContext";
+import { useOrgSkillNodeMarks } from "../context/OrgSkillFilterContext";
+import { OrgSkillMatchIndicators } from "./OrgSkillMatchIndicators";
 import { orgMapNodeKey } from "../utils/orgMapLayout";
 import { AssignmentStatusBadge } from "./AssignmentStatusBadge";
 import { WorkforceEventBadge } from "./WorkforceEventBadge";
@@ -112,6 +114,8 @@ function OrgMapTeamMemberMiniCardComponent({
   const memberNodeKey = orgMapNodeKey(member);
   /** Posición recién localizada por el buscador (anillo temporal aditivo). */
   const isRevealHighlighted = useOrgRevealHighlightKey() === memberNodeKey;
+  /** Coincidencia con el filtro de skills (marca persistente, aditiva). */
+  const isSkillMatch = useOrgSkillNodeMarks(memberNodeKey).matched;
   const coordinationIdentity = isSelected
     ? (flowIdentity ?? coordinationEmblem)
     : (passiveCoordinationIdentity ?? coordinationEmblem ?? flowIdentity);
@@ -173,6 +177,7 @@ function OrgMapTeamMemberMiniCardComponent({
       data-node-kind={isVacancy ? "vacancy" : "person"}
       data-org-node-key={memberNodeKey}
       data-reveal-highlight={isRevealHighlighted ? "true" : undefined}
+      data-skill-match={isSkillMatch ? "true" : undefined}
     >
       {showEmblemAsWatermark && coordinationEmblem ? (
         <div
@@ -280,6 +285,11 @@ function OrgMapTeamMemberMiniCardComponent({
           </div>
           <AssignmentStatusBadge node={member} size="xs" className="mt-1" />
           <WorkforceEventBadge node={member} size="xs" className="mt-1" />
+          <OrgSkillMatchIndicators
+            nodeKey={memberNodeKey}
+            size="xs"
+            className="mt-1 justify-start"
+          />
           <p
             className={[
               "org-map-mini-card__active-row mt-1.5 flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.14em]",

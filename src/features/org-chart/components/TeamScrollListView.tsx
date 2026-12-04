@@ -37,6 +37,8 @@ import {
   type OrgRevealRequest,
 } from "../utils/orgTreeReveal";
 import { OrgRevealHighlightContext } from "../context/OrgRevealHighlightContext";
+import { useOrgSkillNodeMarks } from "../context/OrgSkillFilterContext";
+import { OrgSkillMatchIndicators } from "./OrgSkillMatchIndicators";
 
 type Props = {
   leader: OrgNode;
@@ -134,6 +136,7 @@ export function TeamScrollListView({
       }
     : leaderLevelCss;
   const isLeaderSelected = selectedPersonId === leader.id;
+  const leaderSkillMarks = useOrgSkillNodeMarks(orgMapNodeKey(leader));
   const radarLevel = visualLevel;
   const leaderPhotoUrl = withPhotoAccessToken(leader.photoUrl);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -306,6 +309,7 @@ export function TeamScrollListView({
             data-reveal-highlight={
               revealHighlightKey === orgMapNodeKey(leader) ? "true" : undefined
             }
+            data-skill-match={leaderSkillMarks.matched ? "true" : undefined}
           >
             <div className="flex items-center gap-4">
               <div
@@ -339,6 +343,10 @@ export function TeamScrollListView({
                 </p>
                 <AssignmentStatusBadge node={leader} size="md" className="mt-1" />
                 <WorkforceEventBadge node={leader} size="md" className="mt-1" />
+                <OrgSkillMatchIndicators
+                  nodeKey={orgMapNodeKey(leader)}
+                  className="mt-1 justify-start"
+                />
                 <p className="org-map-mini-card__active-row mt-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em]">
                   <span
                     className="org-map-mini-card__pulse size-1.5 rounded-full"
