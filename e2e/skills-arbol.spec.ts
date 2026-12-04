@@ -499,6 +499,49 @@ test.describe("Skills en el árbol", () => {
     await expect(page.getByRole("button", { name: "Abrir búsqueda de skills" })).toContainText("1");
   });
 
+  test("etiquetas largas: tooltip con el nombre completo solo cuando se truncan", async ({ page }) => {
+    // Etiqueta sintética de longitud similar a las más largas del catálogo real (83).
+    const SHORT = "Power BI QA";
+    const LONG = `${SHORT} con una etiqueta deliberadamente larga para comprobar el corte visual`;
+    const relabel = (skills: Array<{ skill: { label: string } }> | undefined) =>
+      skills?.forEach((s) => {
+        if (s.skill.label === SHORT) s.skill.label = LONG;
+      });
+    await page.route("**/api/org-chart/competency-tree-skills*", async (route) => {
+      const body = await (await route.fetch()).json();
+      relabel(body.skills);
+      await route.fulfill({ json: body });
+    });
+    await page.route(SEARCH_API, async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      relabel(body.selectedCriteria?.skills);
+      await route.fulfill({ response, json: body });
+    });
+    await login(page);
+    await openMain(page);
+
+    await skillInput(page).fill("power");
+    const option = page.getByRole("button", { name: new RegExp(`^Agregar skill ${LONG} \\(`) });
+    const optionLabel = option.locator("[data-skill-label-truncated]");
+    await expect(optionLabel).toHaveAttribute("title", LONG);
+    await option.click();
+
+    const chip = panel(page).locator("li.org-skill-filter-chip").first();
+    const chipLabel = chip.getByText(LONG, { exact: true });
+    // El corte es solo visual: el texto completo sigue en el DOM.
+    await expect(chipLabel).toHaveText(LONG);
+    await expect(chipLabel).toHaveAttribute("title", LONG);
+    await expect(chipLabel).toHaveAttribute("data-skill-label-truncated", "true");
+
+    // Una etiqueta que cabe no lleva tooltip.
+    await addSkill(page, "comunic", "Comunicación efectiva QA");
+    const shortChip = panel(page).getByText("Comunicación efectiva QA", { exact: true });
+    await expect(shortChip).toBeVisible();
+    await expect(shortChip).not.toHaveAttribute("title", /.+/);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("21 · el explorador de competencias sigue disponible", async ({ page }) => {
     await login(page);
     await page.goto(`${FRONTEND}/org/competency-explorer`);

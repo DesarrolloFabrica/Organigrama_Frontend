@@ -6,6 +6,7 @@ import {
   useOrgSkillCatalogQuery,
 } from "../hooks/useOrgSkillTreeQueries";
 import type { OrgSkillOption } from "../types/orgSkillTree";
+import { OrgSkillTruncatedLabel } from "./OrgSkillTruncatedLabel";
 import {
   MAX_SKILL_FILTERS,
   SKILL_AUTOCOMPLETE_DEBOUNCE_MS,
@@ -282,9 +283,10 @@ export function OrgSkillSearchField({
                         onClick={() => choose(option)}
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-slate-100">
-                            {option.skill.label}
-                          </span>
+                          <OrgSkillTruncatedLabel
+                            className="block truncate text-sm font-medium text-slate-100"
+                            text={option.skill.label}
+                          />
                           <span className="mt-0.5 block truncate text-[10px] text-slate-400">
                             {skillContextLabel(option)}
                             {option.ambiguousLabel ? (
