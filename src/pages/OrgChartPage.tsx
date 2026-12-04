@@ -47,6 +47,8 @@ import {
 import { entityDetailOverlayWidthClass } from "../features/org-chart/utils/personPresentationRules";
 import { resolveNodeCoordinationContext } from "../features/org-chart/config/coordinationEmblems";
 import { parseOrgMapNodeKey } from "../features/org-chart/utils/orgMapLayout";
+import { useOrgPersonLocator } from "../features/org-chart/hooks/useOrgPersonLocator";
+import { OrgPersonLocatorPanel } from "../features/org-chart/components/OrgPersonLocatorPanel";
 
 const MAP_MAX_LEVELS = 3;
 
@@ -215,6 +217,42 @@ function OrgChartPageBody() {
     activateFlowIdentity(rootCoordination?.identity ?? null);
   }, [activateFlowIdentity, selectedPersonId, tree]);
 
+  /** Guarda la sesión del mapa antes de salir de /org (equipo o localización). */
+  const saveSessionNow = useCallback(() => {
+    if (!tree) return;
+    saveOrgChartMainSession(
+      {
+        versionId,
+        tree,
+        selectedPersonId,
+        detailPanelMinimized,
+        expandedNodeId,
+        map: mapPersisted,
+      },
+      { immediate: true },
+    );
+  }, [
+    versionId,
+    tree,
+    selectedPersonId,
+    detailPanelMinimized,
+    expandedNodeId,
+    mapPersisted,
+  ]);
+
+  /** Buscador de personas → posición en el árbol (abre la ficha y la revela). */
+  const locator = useOrgPersonLocator({
+    canvas: {
+      kind: "main",
+      tree,
+      rootStep: tree
+        ? { personId: tree.id, relationId: tree.relation_id ?? null }
+        : null,
+    },
+    selectPerson: handleSelectNodeFromMap,
+    beforeNavigate: saveSessionNow,
+  });
+
   const handleCloseDetail = useCallback(() => {
     activateFlowIdentity(detailReturnIdentityRef.current);
     setSelectedPersonId(null);
@@ -363,7 +401,7 @@ function OrgChartPageBody() {
     <div className="flex min-h-0 flex-1 flex-col [--app-header-h:3.25rem] sm:[--app-header-h:3.5rem]">
       <OrgChartHeader
         conn={conn}
-        onSelectSearchHit={handleSelectNodeFromMap}
+        onSelectSearchHit={locator.locatePerson}
         searchInputId="org-chart-search"
       />
 
@@ -415,8 +453,16 @@ function OrgChartPageBody() {
                 persistedMapState={mapPersisted}
                 onPersistedMapStateChange={handleMapPersistedChange}
                 onExpandedNodeChange={setExpandedNodeId}
+                revealRequest={locator.revealRequest}
+                onRevealResult={locator.onRevealResult}
               />
             </div>
+
+            <OrgPersonLocatorPanel
+              status={locator.status}
+              onChoose={locator.chooseLocation}
+              onDismiss={locator.dismiss}
+            />
 
             <div
               className="pointer-events-none absolute inset-0 z-30 flex max-sm:items-end max-sm:justify-center sm:items-stretch sm:justify-end sm:p-4"

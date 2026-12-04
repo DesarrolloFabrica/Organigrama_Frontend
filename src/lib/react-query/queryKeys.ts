@@ -48,6 +48,18 @@ export const orgQueryKeys = {
     versionId !== undefined
       ? (["org-person-detail", personId, versionId, scopeVersionId ?? null] as const)
       : (["org-person-detail", personId] as const),
+  /** Posiciones de una persona en el árbol (dependen de versión y overlay). */
+  personLocations: (
+    personId: string,
+    versionId?: number,
+    scopeVersionId?: OrgChartScopeVersionKey,
+  ) =>
+    [
+      "org-person-locations",
+      personId,
+      versionId ?? null,
+      scopeVersionId ?? null,
+    ] as const,
   /** Hoja de vida (CV) de una persona; no depende de la versión del organigrama. */
   personCv: (personId: string) => ["org-person-cv", personId] as const,
   /** Novedades de personal (`workforce_events`); lectura por persona. */
@@ -145,7 +157,7 @@ export const orgQueryKeys = {
   /** Prefijos para invalidar familias de queries del organigrama. */
   allNodes: ["org-node"] as const,
   allPersonDetails: ["org-person-detail"] as const,
-  allOrgData: ["org-root", "org-node", "org-children", "org-summary", "org-person-detail", "org-search"] as const,
+  allOrgData: ["org-root", "org-node", "org-children", "org-summary", "org-person-detail", "org-search", "org-person-locations"] as const,
 };
 
 export const profileQueryKeys = {

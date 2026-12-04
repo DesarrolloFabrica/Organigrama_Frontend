@@ -7,6 +7,7 @@ import type {
   OrgChartVacancyListResponse,
   OrgNode,
   OrgPersonDetail,
+  OrgPersonLocationsResponse,
   OrgSummaryResponse,
   PersonCvResponse,
   PersonVideoResponse,
@@ -124,6 +125,22 @@ export async function fetchOrgChartSearch(
   const query = new URLSearchParams({ q: q.trim() })
   return getJson<OrgChartSearchHit[]>(
     withVersionQuery(`/api/org-chart/search?${query.toString()}`, options),
+  )
+}
+
+/**
+ * Posiciones de una persona en el árbol visual de la versión (ruta desde la
+ * raíz). Solo identidad del nodo y nombre.
+ */
+export async function fetchOrgPersonLocations(
+  personId: string,
+  options?: OrgChartRequestOptions,
+  signal?: AbortSignal,
+): Promise<OrgPersonLocationsResponse> {
+  const safeId = encodeURIComponent(personId)
+  return getJson<OrgPersonLocationsResponse>(
+    withVersionQuery(`/api/org-chart/person/${safeId}/locations`, options),
+    signal ? { signal } : undefined,
   )
 }
 

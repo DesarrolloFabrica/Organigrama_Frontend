@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -27,6 +28,15 @@ import { RadarBackground } from "./RadarBackground";
 import { useOrgPerfLite } from "../context/OrgPerfLiteContext";
 import { resolveCoordinationEmblem } from "../config/coordinationEmblems";
 import { coordinationCardThemeCssVars } from "../utils/coordinationCardTheme";
+import { orgMapNodeKey } from "../utils/orgMapLayout";
+import {
+  orgNodeKeySelector,
+  planListReveal,
+  REVEAL_HIGHLIGHT_MS,
+  type OrgRevealOutcome,
+  type OrgRevealRequest,
+} from "../utils/orgTreeReveal";
+import { OrgRevealHighlightContext } from "../context/OrgRevealHighlightContext";
 
 type Props = {
   leader: OrgNode;
@@ -41,7 +51,20 @@ type Props = {
    * omite, se usa la identidad activa del flujo.
    */
   leaderInheritedIdentity?: FlowLoadingIdentity | null;
+  /** Buscador de personas: llevar la lista hasta la posición y resaltarla. */
+  revealRequest?: OrgRevealRequest | null;
+  onRevealResult?: (requestId: number, outcome: OrgRevealOutcome) => void;
 };
+
+/** Frames máximos esperando a que la fila virtual de la persona se dibuje. */
+const LIST_REVEAL_MAX_FRAMES = 90;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
 function leaderInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -88,6 +111,8 @@ export function TeamScrollListView({
   showBackButton = false,
   onBack,
   leaderInheritedIdentity,
+  revealRequest = null,
+  onRevealResult,
 }: Props) {
   const members = membersProp ?? leader.children;
   const leaderRole = formatRoleLabel(leader);
@@ -149,7 +174,92 @@ export function TeamScrollListView({
     overscan: 4,
   });
 
+  /*
+   * Revelación del buscador: la fila de la persona se monta con el
+   * virtualizador y luego se centra en el contenedor con scroll propio (no
+   * `scrollIntoView`, que movería también contenedores externos).
+   */
+  const [revealHighlightKey, setRevealHighlightKey] = useState<string | null>(
+    null,
+  );
+  const handledRevealIdRef = useRef<number | null>(null);
+  const revealRafRef = useRef(0);
+  const onRevealResultRef = useRef(onRevealResult);
+  useLayoutEffect(() => {
+    onRevealResultRef.current = onRevealResult;
+  }, [onRevealResult]);
+
+  useEffect(() => {
+    if (!revealRequest || handledRevealIdRef.current === revealRequest.id) {
+      return;
+    }
+    const plan = planListReveal(
+      { ...leader, children: members },
+      revealRequest.steps,
+    );
+    // Los integrantes aún se cargan: se reintenta cuando lleguen.
+    if (plan.kind === "load") return;
+    const requestId = revealRequest.id;
+    handledRevealIdRef.current = requestId;
+    if (plan.kind === "teamPage" || plan.kind === "missing") {
+      onRevealResultRef.current?.(requestId, plan.kind);
+      return;
+    }
+    const scroller = scrollRef.current;
+    const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+    if (plan.kind === "leader") {
+      scroller?.scrollTo({ top: 0, behavior });
+      setRevealHighlightKey(orgMapNodeKey(leader));
+      onRevealResultRef.current?.(requestId, "shown");
+      return;
+    }
+
+    virtualizer.scrollToIndex(Math.floor(plan.index / gridColumns), {
+      align: "center",
+    });
+    // El rAF vive en una ref: un cambio de `members` (prefetch, fotos) no
+    // debe cortar una revelación ya tomada; se cancela al desmontar o con otra.
+    cancelAnimationFrame(revealRafRef.current);
+    let frames = 0;
+    const selector = orgNodeKeySelector(plan.targetKey);
+    const tick = () => {
+      if (handledRevealIdRef.current !== requestId) return;
+      const card = scroller?.querySelector(selector);
+      if (!scroller || !card) {
+        frames += 1;
+        if (frames < LIST_REVEAL_MAX_FRAMES) {
+          revealRafRef.current = requestAnimationFrame(tick);
+        } else {
+          onRevealResultRef.current?.(requestId, "missing");
+        }
+        return;
+      }
+      const cardRect = card.getBoundingClientRect();
+      const scrollerRect = scroller.getBoundingClientRect();
+      const offset =
+        cardRect.top -
+        scrollerRect.top -
+        (scroller.clientHeight - cardRect.height) / 2;
+      scroller.scrollTo({ top: scroller.scrollTop + offset, behavior });
+      setRevealHighlightKey(plan.targetKey);
+      onRevealResultRef.current?.(requestId, "shown");
+    };
+    revealRafRef.current = requestAnimationFrame(tick);
+  }, [gridColumns, leader, members, revealRequest, virtualizer]);
+
+  useEffect(() => () => cancelAnimationFrame(revealRafRef.current), []);
+
+  useEffect(() => {
+    if (!revealHighlightKey) return;
+    const timeoutId = window.setTimeout(
+      () => setRevealHighlightKey(null),
+      REVEAL_HIGHLIGHT_MS,
+    );
+    return () => window.clearTimeout(timeoutId);
+  }, [revealHighlightKey]);
+
   return (
+    <OrgRevealHighlightContext.Provider value={revealHighlightKey}>
     <div className="team-scroll-list-view relative h-full overflow-hidden">
       <div className="pointer-events-none absolute inset-0 z-[5] overflow-hidden">
         <div className="team-scroll-list__radar-geometry absolute inset-0" aria-hidden />
@@ -192,6 +302,10 @@ export function TeamScrollListView({
             }
             data-selected={isLeaderSelected ? "true" : "false"}
             data-visual-level={visualLevel}
+            data-org-node-key={orgMapNodeKey(leader)}
+            data-reveal-highlight={
+              revealHighlightKey === orgMapNodeKey(leader) ? "true" : undefined
+            }
           >
             <div className="flex items-center gap-4">
               <div
@@ -315,5 +429,6 @@ export function TeamScrollListView({
         </div>
       </div>
     </div>
+    </OrgRevealHighlightContext.Provider>
   );
 }
