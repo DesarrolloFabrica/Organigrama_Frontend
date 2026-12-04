@@ -1,8 +1,10 @@
 # Buscador de skills en el árbol (fase 2 del buscador de skills)
 
-Estado: **solo local/QA**. Sin *push*, sin despliegue y sin integración con el PDF.
+Estado (fase 5, 4-dic-2026): **respaldado en GitHub** en la rama propia. Sin despliegue, sin fusionar y sin integración con el PDF. **La validación con la sesión institucional está pendiente** (ver más abajo).
 
-El documento completo, con contratos, reglas, permisos, conteo, estado de producción y la restricción de no desplegar desde una base antigua, está en el backend: `docs/BUSCADOR-SKILLS-ARBOL.md`.
+Documentación del backend, en la misma rama:
+- `docs/BUSCADOR-SKILLS-ARBOL.md`: contratos, reglas, permisos, conteo y la restricción de no desplegar desde una base antigua.
+- `docs/BUSCADOR-SKILLS-EXPEDIENTE.md`: el expediente completo. Incluye la auditoría, la validación con datos reales, el rendimiento, las deudas, la integración tras el PDF, la regresión y el *rollback*.
 
 ## No desplegar desde una base antigua
 
@@ -10,15 +12,18 @@ Antes de desplegar, la rama debe contener el frontend que sirve el 100 % en prod
 
 Desplegar esta rama tal como está **retiraría el PDF**. Hay que integrarlo antes, con autorización. Ver el §0 del documento del backend.
 
-Commits exclusivos (rama `feat/localizar-persona-arbol-20261204`):
+Commits exclusivos (rama `feat/localizar-persona-arbol-20261204`, sobre `b3d2927`):
 - fase 1: `223fab2`;
-- fase 2: el commit siguiente.
+- fase 2: `fc44665`;
+- fase 5, tooltip de etiquetas truncadas: `3fa8e08`;
+- fase 5, documentación: el commit siguiente a `3fa8e08`.
 
 ## Flujo
 
 1. **«Buscar skill…»**, junto a «Buscar persona…».
    - Desde 2 caracteres, con 250 ms de espera, consulta `competency-tree-skills`.
    - Las sugerencias muestran el contexto («Especialidad · Dominio»), el número de personas y la etiqueta «mismo nombre en otra especialidad».
+   - Si el nombre de una skill no cabe, se corta con «…» y muestra el nombre completo como tooltip.
    - Se maneja con el teclado: ↑, ↓, Enter y Escape.
    - **Por debajo de `xl` (1280 px)** el campo se reduce a un botón ◆ junto a «Buscar persona». El botón muestra el número de skills activas y abre el campo como ventana flotante bajo la cabecera. Escape o un clic fuera la cierran, y al elegir una skill se cierra sola. Así los dos campos no se montan uno sobre otro.
 2. **El botón «Filtros»** abre los filtros avanzados opcionales de dominio y especialidad.
@@ -63,6 +68,7 @@ Commits exclusivos (rama `feat/localizar-persona-arbol-20261204`):
 - `context/OrgSkillFilterContext.ts`, `context/OrgSkillFilterProvider.tsx`
 - `hooks/useOrgSkillTreeQueries.ts`
 - `components/OrgSkillSearchField.tsx`, `OrgSkillFilterPanel.tsx`, `OrgSkillMatchIndicators.tsx`, `OrgSkillNameResults.tsx`
+- `components/OrgSkillTruncatedLabel.tsx` (fase 5): pone `title` solo si la etiqueta está truncada
 - `e2e/skills-arbol.spec.ts`
 
 Todos están bajo `src/features/org-chart/`, salvo la especificación E2E.
@@ -85,11 +91,11 @@ Todos están bajo `src/features/org-chart/`, salvo la especificación E2E.
 
 | Prueba | Resultado |
 |---|---|
-| `npx vitest run` | 52 archivos y 411 pruebas, todas en verde. Incluye las 14 de `orgSkillFilter.spec.ts`. |
+| `npx vitest run` | 52 archivos y 411 pruebas, todas en verde. Incluye las 14 de `orgSkillFilter.spec.ts`. Repetido en la fase 5. |
 | `npx tsc -b` | Sin errores |
 | `npx vite build` | Correcto |
 | ESLint | Los archivos nuevos no tienen problemas. En los modificados, los 23 errores y 3 avisos (`react-hooks/*`) son los mismos que había en la base `223fab2`; ninguno es nuevo. |
-| E2E de la fase 2 (`e2e/skills-arbol.spec.ts`) | 22 en verde, incluida la cabecera estrecha |
+| E2E de la fase 2 (`e2e/skills-arbol.spec.ts`) | 23 en verde en la fase 5, incluida la cabecera estrecha y la nueva prueba de tooltip (repetida 3 veces) |
 | E2E de la fase 1 (`e2e/localizar-persona-arbol.spec.ts`) | 14 en verde |
 
 **Cambio en la E2E de la fase 1.** `expectInsideCanvas` ahora espera, hasta 5 s, a que termine la animación de encuadre, en vez de medir una sola vez.
@@ -122,3 +128,60 @@ Las especificaciones se niegan a correr contra 5173, 5174, 3000 o 3001. Con este
 - **Panel.**
   - Es flotante y el encuadre del mapa lo evita.
   - En pantallas bajas, la lista abierta tapa parte del lienzo. Se puede contraer.
+
+## Diseño aprobado (fase 4)
+
+El usuario aprobó la cabecera actual con los dos buscadores. **No se rediseña:** se conservan dimensiones, colores, iconos, bordes y distribución.
+
+El único ajuste posterior es el tooltip de la fase 5 (`3fa8e08`):
+- Se aplica a las sugerencias del autocompletado y a los chips del panel.
+- `OrgSkillTruncatedLabel` mide si el texto no cabe (`scrollWidth > clientWidth`) al montar, al cambiar el texto y al entrar el puntero. Solo entonces añade `title`.
+- El texto completo sigue en el DOM, y los botones conservan su `aria-label` con el nombre completo, así que los lectores de pantalla lo leen entero.
+- **Límite:** el tooltip nativo no aparece con el foco del teclado.
+- No cambia clases, dimensiones ni reglas de búsqueda.
+
+## Validación con datos reales (fase 4)
+
+Se hizo en una instancia local de solo lectura: frontend 5173 → backend 3066 → proxy 5443. El procedimiento está en `_integracion/real-localizacion/README.md`, fuera del repositorio.
+
+- El buscador coincide con el explorador y con conteos SQL independientes en todos los casos.
+- Visualmente, con etiquetas de longitud real (hasta 83 caracteres):
+  - no hay desbordes en opciones, chips, lista ni panel;
+  - la cabecera mide 57 px a 1920, 1280, 1024 y 768 px.
+- Rendimiento con 146 coincidencias y 400 ramas: las marcas aparecen en ~0,9 s, y en ~1,5 s con la CPU cuatro veces más lenta.
+
+Las cifras completas están en el expediente del backend, §7.
+
+## Pendiente con la sesión institucional
+
+Estas comprobaciones **no se han hecho**: las hace el usuario en `http://localhost:5173` con su cuenta.
+
+- inicio de sesión real y permisos reales;
+- autocompletado y AND con skills reales;
+- marcas y contadores en el mapa;
+- «Ubicar» y navegación de equipo;
+- persistencia y «Limpiar»;
+- vacantes de Orbit con filtros activos;
+- tooltip;
+- cabecera en su resolución.
+
+La lista completa está en el expediente del backend, §9.2.
+
+## Integración, regresión y rollback
+
+**Integración.** Se hará después del despliegue del PDF.
+- Crear una rama nueva desde el frontend que esté al 100 % en ese momento.
+- Aplicar con *cherry-pick* `223fab2`, `fc44665`, `3fa8e08` y el commit de documentación.
+- Archivo compartido con el PDF: `services/orgChartService.ts`.
+
+**Regresión.**
+- `npx vitest run`, `npx tsc -b` y `npx vite build`.
+- E2E de las fases 1 y 2, las del PDF, `smoke-react-query` y `org-versioning-security` en QA.
+- Prueba manual por la URL de la etiqueta al 0 %.
+
+**Rollback.**
+- Devolver el tráfico del frontend a la revisión anterior, y después el del backend.
+- No hay migraciones.
+- El filtro vive en `sessionStorage` (`organigrama.skillFilter.v1`) y una versión anterior lo ignora.
+
+El detalle está en el expediente del backend, §11–§13.
