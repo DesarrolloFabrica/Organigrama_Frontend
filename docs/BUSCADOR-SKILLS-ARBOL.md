@@ -1,6 +1,6 @@
 # Buscador de skills en el árbol (fase 2 del buscador de skills)
 
-Estado (fase 5, 4-dic-2026): **respaldado en GitHub** en la rama propia. Sin despliegue, sin fusionar y sin integración con el PDF. **La validación con la sesión institucional está pendiente** (ver más abajo).
+Estado (fase 6, 4-dic-2026): **respaldado en GitHub** en la rama propia. Sin despliegue, sin fusionar y sin integración con el PDF. **La validación con la sesión institucional está pendiente** (ver más abajo).
 
 Documentación del backend, en la misma rama:
 - `docs/BUSCADOR-SKILLS-ARBOL.md`: contratos, reglas, permisos, conteo y la restricción de no desplegar desde una base antigua.
@@ -17,7 +17,9 @@ Commits exclusivos (rama `feat/localizar-persona-arbol-20261204`, sobre `b3d2927
 - fase 2: `fc44665`;
 - fase 5, tooltip de etiquetas truncadas: `3fa8e08`;
 - fase 5, documentación: `32960f9`;
-- restricción de integración con el PDF: el commit siguiente a `32960f9`.
+- restricción de integración con el PDF: `73162ba`;
+- fase 6, puente con el explorador: `b66cae6`;
+- fase 6, documentación: el commit siguiente a `b66cae6`.
 
 ## Restricción vigente de integración (desde el 4-dic-2026)
 
@@ -62,6 +64,20 @@ Detalle en el backend: `docs/BUSCADOR-SKILLS-EXPEDIENTE.md` §11 y `docs/CONTINU
    - No oculta nodos ni expande nada por su cuenta.
 5. **«Ver lista por coordinación».** Lista agrupada, 50 por página. «Ubicar» usa `useOrgPersonLocator` de la fase 1.
 6. **Con skills activas, «Buscar persona» filtra por nombre Y skills** (`OrgSkillNameResults`). Sin skills, usa el mismo código de siempre.
+7. **Puente con el explorador de competencias (fase 6)**:
+   - **Explorador → árbol, la consulta.** «Ver en el árbol» en la barra de consulta activa.
+     - Traduce los criterios al filtro del árbol, que los sustituye con la acción `replace`, y abre `/org` con las marcas y contadores.
+     - Con skills, las pasa como claves `DOMINIO|ESPECIALIDAD|skill` del mismo contexto; sin skills, como filtro avanzado.
+     - Se deshabilita, con una explicación en `title`, mientras carga, con 0 resultados o con más de 12 skills.
+   - **Explorador → árbol, una persona.** «Ubicar en el árbol» en cada tarjeta.
+     - Navega a `/org` con la petición `orgLocatePerson` en el estado de la ruta.
+     - El localizador de la fase 1 la consume una sola vez por entrada del historial y sigue el mismo flujo que el buscador de personas: ficha, selector de posiciones, salto al equipo del jefe y avisos.
+   - **Árbol → explorador.** «Abrir esta consulta en el explorador →» en el panel.
+     - Solo aparece si la consulta cabe en un único contexto: todas las skills de una especialidad, y un filtro avanzado ausente o igual a ese contexto. Si no, no se ofrece, porque el explorador no podría expresarla.
+     - La URL se construye con `writeCompetencyPeopleQuery` del propio explorador.
+   - **Reglas.** No cambian: el puente solo traduce criterios (`utils/orgSkillExplorerBridge.ts`).
+     - Con un único contexto, el árbol y el explorador devuelven las mismas personas, como se verificó con datos reales en la fase 4.
+     - Cada usuario conserva su universo autorizado: la E2E con un coordinador lo comprueba.
 
 ## Estado y datos
 
@@ -94,6 +110,7 @@ Detalle en el backend: `docs/BUSCADOR-SKILLS-EXPEDIENTE.md` §11 y `docs/CONTINU
 - `hooks/useOrgSkillTreeQueries.ts`
 - `components/OrgSkillSearchField.tsx`, `OrgSkillFilterPanel.tsx`, `OrgSkillMatchIndicators.tsx`, `OrgSkillNameResults.tsx`
 - `components/OrgSkillTruncatedLabel.tsx` (fase 5): pone `title` solo si la etiqueta está truncada
+- `utils/orgSkillExplorerBridge.ts` (+ `.spec.ts`, 15 pruebas), fase 6: traducción entre el explorador y el filtro del árbol
 - `e2e/skills-arbol.spec.ts`
 
 Todos están bajo `src/features/org-chart/`, salvo la especificación E2E.
@@ -116,11 +133,11 @@ Todos están bajo `src/features/org-chart/`, salvo la especificación E2E.
 
 | Prueba | Resultado |
 |---|---|
-| `npx vitest run` | 52 archivos y 411 pruebas, todas en verde. Incluye las 14 de `orgSkillFilter.spec.ts`. Repetido en la fase 5. |
+| `npx vitest run` | Fase 6: 53 archivos y 426 pruebas, todas en verde. Incluye las 14 de `orgSkillFilter.spec.ts` y las 15 de `orgSkillExplorerBridge.spec.ts`. |
 | `npx tsc -b` | Sin errores |
 | `npx vite build` | Correcto |
 | ESLint | Los archivos nuevos no tienen problemas. En los modificados, los 23 errores y 3 avisos (`react-hooks/*`) son los mismos que había en la base `223fab2`; ninguno es nuevo. |
-| E2E de la fase 2 (`e2e/skills-arbol.spec.ts`) | 23 en verde en la fase 5, incluida la cabecera estrecha y la nueva prueba de tooltip (repetida 3 veces) |
+| E2E de la fase 2 (`e2e/skills-arbol.spec.ts`) | 27 en verde en la fase 6: las 23 anteriores, incluida la del tooltip, y 4 del puente con el explorador |
 | E2E de la fase 1 (`e2e/localizar-persona-arbol.spec.ts`) | 14 en verde |
 
 **Cambio en la E2E de la fase 1.** `expectInsideCanvas` ahora espera, hasta 5 s, a que termine la animación de encuadre, en vez de medir una sola vez.
@@ -210,3 +227,29 @@ La lista completa está en el expediente del backend, §9.2.
 - El filtro vive en `sessionStorage` (`organigrama.skillFilter.v1`) y una versión anterior lo ignora.
 
 El detalle está en el expediente del backend, §11–§13.
+
+## Fase 6: puente con el explorador
+
+**Archivos modificados**
+- `competency-explorer/components/ActiveQueryBar.tsx`: «Ver en el árbol», opcional.
+- `CompetencyPersonCard.tsx` y `CompetencyPeopleResults.tsx`: «Ubicar en el árbol», opcional.
+- `pages/CompetencyExplorerPage.tsx`: conecta los botones.
+- `org-chart/utils/orgSkillFilter.ts`: acción `replace`, que deduplica, aplica el tope y quita una especialidad de otro dominio.
+- `utils/orgTreeReveal.ts`: `orgLocatePerson`.
+- `hooks/useOrgPersonLocator.ts`: consume esa petición al llegar, en un *microtask*, fuera del ciclo del efecto.
+- `components/OrgSkillFilterPanel.tsx`: el enlace al explorador.
+
+**E2E nuevas** (`skills-arbol.spec.ts`, bloque «Puente con el explorador de competencias»):
+1. Explorador → árbol con la misma consulta: mismo total, mismas personas y contador de la raíz.
+2. Coordinador: mismo total y mismo universo autorizado en el explorador y el árbol.
+3. Árbol → explorador: mismo total; el enlace desaparece con skills de dos contextos.
+4. «Ubicar en el árbol»: ficha abierta y tarjeta resaltada.
+
+**Sin cambios:** backend, reglas, permisos y el archivo compartido con el PDF (`orgChartService.ts`).
+- `merge-tree` contra `c5409a6` sigue sin conflictos.
+
+**Diseño**
+- Los botones nuevos usan los estilos existentes del explorador. No cambia nada de la cabecera aprobada.
+- Capturas en `_integracion/qa-localizacion/capturas/fase6/`: sin desborde horizontal a 1280 ni a 390 px.
+
+**Pendiente con la sesión institucional:** probar los tres caminos con datos reales en `http://localhost:5173`.
