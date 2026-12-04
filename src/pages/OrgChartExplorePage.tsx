@@ -45,6 +45,8 @@ import { prefetchDirectChildrenHints } from "../lib/react-query/orgChartPrefetch
 import { entityDetailOverlayWidthClass } from "../features/org-chart/utils/personPresentationRules";
 import { resolveNodeCoordinationContext } from "../features/org-chart/config/coordinationEmblems";
 import { parseOrgMapNodeKey } from "../features/org-chart/utils/orgMapLayout";
+import { useOrgPersonLocator } from "../features/org-chart/hooks/useOrgPersonLocator";
+import { OrgPersonLocatorPanel } from "../features/org-chart/components/OrgPersonLocatorPanel";
 
 const MAP_MAX_LEVELS = 4;
 
@@ -144,6 +146,19 @@ function OrgChartExploreBody({ personId, relationId }: ExploreBodyProps) {
     },
     [activateFlowIdentity, flowIdentity, selectedPersonId, tree],
   );
+
+  /*
+   * Buscador de personas → posición en el árbol. Va después del reinicio de
+   * selección por ruta: al llegar con foco, la selección del foco gana.
+   */
+  const locator = useOrgPersonLocator({
+    canvas: {
+      kind: "team",
+      tree: tree ?? null,
+      rootStep: { personId, relationId },
+    },
+    selectPerson: handleSelectNodeFromMap,
+  });
 
   const handleCloseDetail = useCallback(() => {
     activateFlowIdentity(detailReturnIdentityRef.current);
@@ -294,7 +309,7 @@ function OrgChartExploreBody({ personId, relationId }: ExploreBodyProps) {
     <div className="flex min-h-0 flex-1 flex-col [--app-header-h:3.25rem] sm:[--app-header-h:3.5rem]">
       <OrgChartHeader
         conn={conn}
-        onSelectSearchHit={handleSelectNodeFromMap}
+        onSelectSearchHit={locator.locatePerson}
         searchInputId="org-chart-search-explore"
       />
 
@@ -350,6 +365,8 @@ function OrgChartExploreBody({ personId, relationId }: ExploreBodyProps) {
                     showBackButton
                     onBack={handleBack}
                     leaderInheritedIdentity={routeInheritedIdentity ?? null}
+                    revealRequest={locator.revealRequest}
+                    onRevealResult={locator.onRevealResult}
                   />
                 ) : (
                   <OrgMapView
@@ -376,9 +393,17 @@ function OrgChartExploreBody({ personId, relationId }: ExploreBodyProps) {
                     onBack={handleBack}
                     onExpandedNodeChange={setExpandedNodeId}
                     rootInheritedIdentity={routeInheritedIdentity ?? null}
+                    revealRequest={locator.revealRequest}
+                    onRevealResult={locator.onRevealResult}
                   />
                 )}
               </div>
+
+              <OrgPersonLocatorPanel
+                status={locator.status}
+                onChoose={locator.chooseLocation}
+                onDismiss={locator.dismiss}
+              />
 
               <div
                 className="pointer-events-none absolute inset-0 z-30 flex max-sm:items-end max-sm:justify-center sm:items-stretch sm:justify-end sm:p-4"

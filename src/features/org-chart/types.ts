@@ -197,6 +197,44 @@ export type OrgHierarchyPathSegment = {
   hierarchy: OrgNodeHierarchy | null
 }
 
+/**
+ * Ubicaciones de una persona en el árbol visual
+ * (`GET /api/org-chart/person/:id/locations`). Solo identidad del nodo y
+ * nombre: lo mismo que el árbol ya muestra a cualquier sesión.
+ */
+export type OrgPersonLocationStatus = 'LOCATED' | 'NOT_IN_TREE' | 'NOT_FOUND'
+
+export type OrgPersonLocationPathStep = {
+  personId: string
+  /** `OrgNode.relation_id` de ese nodo en el lienzo (null: raíz o hijo por posición). */
+  relationId: string | null
+  name: string
+}
+
+export type OrgPersonLocation = {
+  /** Clave del nodo en el lienzo (`orgMapNodeKey`). */
+  nodeKey: string
+  relationId: string | null
+  parentPersonId: string | null
+  /** Saltos desde la raíz (raíz = 0). */
+  depth: number
+  /** Raíz → persona, ambas incluidas. */
+  path: OrgPersonLocationPathStep[]
+  coordination: {
+    kind: 'direction' | 'coordination'
+    areaName: string
+    headPersonId: string
+  } | null
+}
+
+export type OrgPersonLocationsResponse = {
+  personId: string
+  status: OrgPersonLocationStatus
+  rootPersonId: string
+  locations: OrgPersonLocation[]
+  truncated: boolean
+}
+
 /** Elemento de GET /api/org-chart/search?q= */
 export type OrgChartSearchHit = {
   id: string

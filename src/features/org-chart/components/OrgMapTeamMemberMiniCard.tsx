@@ -21,6 +21,8 @@ import {
 } from "../utils/orgMapLevelTheme";
 import { resolveCoordinationEmblem } from "../config/coordinationEmblems";
 import { useOrgMapSelection } from "../context/OrgMapSelectionContext";
+import { useOrgRevealHighlightKey } from "../context/OrgRevealHighlightContext";
+import { orgMapNodeKey } from "../utils/orgMapLayout";
 import { AssignmentStatusBadge } from "./AssignmentStatusBadge";
 import { WorkforceEventBadge } from "./WorkforceEventBadge";
 import { CoordinationEmblem } from "./CoordinationEmblem";
@@ -107,6 +109,9 @@ function OrgMapTeamMemberMiniCardComponent({
   const isVacancy = member.nodeKind === "vacancy";
   const coordinationEmblem = resolveCoordinationEmblem(member);
   const isSelected = selected ?? selectedPersonId === member.id;
+  const memberNodeKey = orgMapNodeKey(member);
+  /** Posición recién localizada por el buscador (anillo temporal aditivo). */
+  const isRevealHighlighted = useOrgRevealHighlightKey() === memberNodeKey;
   const coordinationIdentity = isSelected
     ? (flowIdentity ?? coordinationEmblem)
     : (passiveCoordinationIdentity ?? coordinationEmblem ?? flowIdentity);
@@ -166,6 +171,8 @@ function OrgMapTeamMemberMiniCardComponent({
       data-selected={isSelected ? "true" : "false"}
       data-visual-level={visualLevel}
       data-node-kind={isVacancy ? "vacancy" : "person"}
+      data-org-node-key={memberNodeKey}
+      data-reveal-highlight={isRevealHighlighted ? "true" : undefined}
     >
       {showEmblemAsWatermark && coordinationEmblem ? (
         <div

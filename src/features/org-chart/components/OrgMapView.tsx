@@ -60,6 +60,15 @@ import {
 import { truncateTreeToMaxLevels } from "../utils/truncateOrgTreeLevels";
 import { RadarBackground } from "./RadarBackground";
 import { OrgMapSelectionProvider } from "../context/OrgMapSelectionContext";
+import { OrgRevealHighlightContext } from "../context/OrgRevealHighlightContext";
+import {
+  freeAreaAvoiding,
+  orgNodeKeySelector,
+  planCanvasReveal,
+  REVEAL_HIGHLIGHT_MS,
+  type OrgRevealOutcome,
+  type OrgRevealRequest,
+} from "../utils/orgTreeReveal";
 import { useOrgPerfLite } from "../context/OrgPerfLiteContext";
 import {
   resolveCoordinationEmblem,
@@ -105,6 +114,14 @@ type Props = {
    * de equipo). Si se omite, se usa la identidad activa del flujo.
    */
   rootInheritedIdentity?: FlowLoadingIdentity | null;
+  /**
+   * Buscador de personas: abrir lo necesario para que la posición
+   * (`steps`: raíz del lienzo → persona) quede visible, encuadrarla y
+   * resaltarla. Un `id` nuevo cancela la petición anterior.
+   */
+  revealRequest?: OrgRevealRequest | null;
+  /** Resultado de `revealRequest` (una vez por `id`). */
+  onRevealResult?: (requestId: number, outcome: OrgRevealOutcome) => void;
 };
 
 type CameraIntent = {
@@ -835,6 +852,213 @@ function OrgMapOrbitFocus({
   return null;
 }
 
+/** Encuadre pendiente de una revelación del buscador. */
+type RevealFrame = {
+  id: number;
+  /** Clave de la posición buscada. */
+  targetKey: string;
+  /** Nodo del lienzo que la contiene como mini tarjeta (caja o hub); null si es nodo propio. */
+  ownerKey: string | null;
+};
+
+/** Frames máximos esperando a que la posición se dibuje y se estabilice. */
+const REVEAL_MAX_FRAMES = 240;
+/** Frames mínimos tras abrir: deja actuar antes al viewport persistido. */
+const REVEAL_MIN_FRAMES = 6;
+/** Frames con el mismo rectángulo para considerar estable el diseño. */
+const REVEAL_STABLE_FRAMES = 3;
+
+function sameRect(a: FlowRect, b: FlowRect): boolean {
+  return (
+    Math.abs(a.x - b.x) < 0.5 &&
+    Math.abs(a.y - b.y) < 0.5 &&
+    Math.abs(a.width - b.width) < 0.5 &&
+    Math.abs(a.height - b.height) < 0.5
+  );
+}
+
+/** Paneles flotantes que tapan el lienzo (resumen y ficha), relativos a él. */
+function floatingPanelRects(containerRect: DOMRect) {
+  // Resumen (el shell o, si no hay, su dock) y la ficha superpuesta.
+  const panels = [
+    document.querySelector(".node-summary-panel__shell") ??
+      document.querySelector(".node-summary-panel__dock"),
+    document.querySelector(".entity-detail-overlay"),
+  ];
+  const rects = [];
+  for (const el of panels) {
+    const rect = el?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+    rects.push({
+      left: rect.left - containerRect.left,
+      top: rect.top - containerRect.top,
+      width: rect.width,
+      height: rect.height,
+    });
+  }
+  return rects;
+}
+
+/**
+ * Encuadra la posición revelada: espera a que React Flow la dibuje (con
+ * `onlyRenderVisibleElements` un nodo fuera de vista no se mide, así que
+ * primero acerca la cámara a su posición conocida), a que el diseño se
+ * estabilice y la lleva a la zona libre de paneles con zoom legible.
+ * Un gesto del usuario durante la espera cancela el movimiento.
+ */
+function OrgMapRevealCamera({
+  frame,
+  onFramed,
+  userGestureAtRef,
+}: {
+  frame: RevealFrame | null;
+  onFramed: (frame: RevealFrame, framed: boolean) => void;
+  userGestureAtRef: MutableRefObject<number>;
+}) {
+  const { getInternalNode, getViewport, setViewport } = useReactFlow();
+  const onFramedRef = useRef(onFramed);
+  useLayoutEffect(() => {
+    onFramedRef.current = onFramed;
+  }, [onFramed]);
+
+  useEffect(() => {
+    if (!frame) return;
+    const startedAt = performance.now();
+    const duration = prefersReducedMotion() ? 0 : CAMERA_DURATION_MS;
+    const flowNodeId = frame.ownerKey ?? frame.targetKey;
+    let raf = 0;
+    let timeoutId = 0;
+    let frames = 0;
+    let stable = 0;
+    let lastRect: FlowRect | null = null;
+    let approached = false;
+    let done = false;
+
+    const finish = (framed: boolean) => {
+      if (done) return;
+      done = true;
+      onFramedRef.current(frame, framed);
+    };
+
+    const userTookOver = () => userGestureAtRef.current > startedAt;
+
+    const measure = (container: HTMLElement): FlowRect | null => {
+      if (frame.ownerKey) {
+        const ownerEl = flowNodeElement(container, frame.ownerKey);
+        const card = ownerEl?.querySelector(
+          orgNodeKeySelector(frame.targetKey),
+        );
+        if (!card) return null;
+        return screenRectToFlow(
+          card.getBoundingClientRect(),
+          container.getBoundingClientRect(),
+          getViewport(),
+        );
+      }
+      const internal = getInternalNode(frame.targetKey);
+      const width = internal?.measured?.width;
+      const height = internal?.measured?.height;
+      if (!internal || !width || !height) return null;
+      const position = internal.internals.positionAbsolute;
+      return { x: position.x, y: position.y, width, height };
+    };
+
+    const focusRect = (
+      container: HTMLElement,
+      rect: FlowRect,
+      animate: number,
+    ) => {
+      const size = {
+        width: container.clientWidth,
+        height: container.clientHeight,
+      };
+      const next = planOrbitBlockFocus({
+        blockRect: rect,
+        current: getViewport(),
+        size,
+        area: freeAreaAvoiding(
+          size,
+          floatingPanelRects(container.getBoundingClientRect()),
+        ),
+      });
+      void setViewport(next, { duration: animate });
+    };
+
+    const retry = () => {
+      frames += 1;
+      if (frames >= REVEAL_MAX_FRAMES) {
+        finish(false);
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    const tick = () => {
+      if (done) return;
+      if (userTookOver()) {
+        finish(true);
+        return;
+      }
+      const container = document.querySelector(".org-map-flow");
+      if (!(container instanceof HTMLElement) || container.clientWidth <= 0) {
+        retry();
+        return;
+      }
+      const rect = measure(container);
+      if (!rect) {
+        // Fuera de vista no se dibuja: acercar la cámara a su posición conocida.
+        const internal = getInternalNode(flowNodeId);
+        if (internal && !approached && frames >= REVEAL_MIN_FRAMES) {
+          approached = true;
+          const position = internal.internals.positionAbsolute;
+          focusRect(
+            container,
+            {
+              x: position.x,
+              y: position.y,
+              width: internal.measured?.width ?? INITIAL_CENTER_NODE_W,
+              height: Math.min(
+                internal.measured?.height ?? INITIAL_CENTER_NODE_H,
+                INITIAL_CENTER_NODE_H,
+              ),
+            },
+            0,
+          );
+        }
+        retry();
+        return;
+      }
+      if (lastRect && sameRect(lastRect, rect)) {
+        stable += 1;
+      } else {
+        stable = 0;
+        lastRect = rect;
+      }
+      if (frames < REVEAL_MIN_FRAMES || stable < REVEAL_STABLE_FRAMES) {
+        retry();
+        return;
+      }
+      focusRect(container, rect, duration);
+      finish(true);
+      // Segunda pasada tras la animación (fotos o tarjetas que terminan de medir).
+      timeoutId = window.setTimeout(() => {
+        if (userTookOver()) return;
+        const again = measure(container);
+        if (again && !sameRect(again, rect)) focusRect(container, again, 0);
+      }, duration + 120);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => {
+      done = true;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timeoutId);
+    };
+  }, [frame, getInternalNode, getViewport, setViewport, userGestureAtRef]);
+
+  return null;
+}
+
 /**
  * Vista tipo mapa para el organigrama.
  * El lienzo oscuro va dentro de `.org-map-shell` (marco claro + halo) para integrarse con la página.
@@ -859,6 +1083,8 @@ export function OrgMapView({
   onBack,
   onExpandedNodeChange,
   rootInheritedIdentity,
+  revealRequest = null,
+  onRevealResult,
 }: Props): ReactElement {
   const { liteMode, reportMetrics } = useOrgPerfLite();
   const activateFlowIdentity = useActivateFlowIdentity();
@@ -880,10 +1106,15 @@ export function OrgMapView({
    * apertura o cierre: los encuadres automáticos de Orbit lo respetan.
    */
   const userMovedRef = useRef(false);
+  /** Último gesto del usuario sobre el lienzo (cancela encuadres en espera). */
+  const userGestureAtRef = useRef(0);
   const handleMoveStart = useCallback(
     (event: MouseEvent | TouchEvent | null) => {
       // Solo gestos del usuario; los encuadres programados no traen evento.
-      if (event) userMovedRef.current = true;
+      if (event) {
+        userMovedRef.current = true;
+        userGestureAtRef.current = performance.now();
+      }
     },
     [],
   );
@@ -1139,6 +1370,121 @@ export function OrgMapView({
       showRootChildren,
     ],
   );
+
+  /*
+   * Revelación pedida por el buscador. Carga los niveles que falten con el
+   * mismo `ensureChildrenLoaded` de la expansión manual, decide con las
+   * reglas del mapa (`planCanvasReveal`) y abre raíz / hub; la cámara la
+   * encuadra cuando se dibuja (`OrgMapRevealCamera`).
+   */
+  const [revealFrame, setRevealFrame] = useState<RevealFrame | null>(null);
+  const [revealHighlightKey, setRevealHighlightKey] = useState<string | null>(
+    null,
+  );
+  const onRevealResultRef = useRef(onRevealResult);
+  const ensureChildrenLoadedRef = useRef(ensureChildrenLoaded);
+  const revealRootKeyRef = useRef(orgMapNodeKey(root));
+  useLayoutEffect(() => {
+    onRevealResultRef.current = onRevealResult;
+    ensureChildrenLoadedRef.current = ensureChildrenLoaded;
+    revealRootKeyRef.current = orgMapNodeKey(root);
+  }, [ensureChildrenLoaded, onRevealResult, root]);
+
+  useEffect(() => {
+    if (!revealRequest) return;
+    let cancelled = false;
+    const requestId = revealRequest.id;
+    const report = (outcome: OrgRevealOutcome) => {
+      if (!cancelled) onRevealResultRef.current?.(requestId, outcome);
+    };
+    /** Hijos cargados durante esta revelación (el árbol de la página llega después). */
+    const loadedChildren = new Map<string, OrgNode[]>();
+    const getNode = (key: string): OrgNode | undefined => {
+      let known = nodeByIdRef.current.get(key);
+      if (!known) {
+        for (const list of loadedChildren.values()) {
+          known = list.find((child) => orgMapNodeKey(child) === key);
+          if (known) break;
+        }
+      }
+      if (!known) return undefined;
+      const children = loadedChildren.get(key);
+      return children ? { ...known, children } : known;
+    };
+
+    void (async () => {
+      try {
+        // Raíz y, como mucho, un nodo de la fila: dos cargas bastan.
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          const plan = planCanvasReveal(
+            revealRequest.steps,
+            revealRootKeyRef.current,
+            getNode,
+          );
+          if (plan.kind === "load") {
+            const node = getNode(plan.nodeKey);
+            if (!node) break;
+            const loaded = await ensureChildrenLoadedRef.current(node);
+            if (cancelled) return;
+            loadedChildren.set(plan.nodeKey, loaded.children);
+            continue;
+          }
+          if (plan.kind === "teamPage" || plan.kind === "missing") {
+            report(plan.kind);
+            return;
+          }
+          // La revelación toma la cámara: los encuadres automáticos de Orbit
+          // no la mueven después, y el centrado inicial queda desactivado.
+          userMovedRef.current = true;
+          cameraIntentRef.current = null;
+          if (plan.kind === "row" || plan.kind === "rootBox") {
+            setShowRootChildren(true);
+          } else if (plan.kind === "hub") {
+            setShowRootChildren(true);
+            setExpandedHubNodeId(plan.hubKey);
+          }
+          setCameraNonce((nonce) => nonce + 1);
+          setRevealFrame({
+            id: requestId,
+            targetKey:
+              plan.kind === "root" ? revealRootKeyRef.current : plan.targetKey,
+            ownerKey:
+              plan.kind === "rootBox"
+                ? revealRootKeyRef.current
+                : plan.kind === "hub"
+                  ? plan.hubKey
+                  : null,
+          });
+          return;
+        }
+        report("missing");
+      } catch {
+        report("error");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [revealRequest]);
+
+  const handleRevealFramed = useCallback(
+    (frame: RevealFrame, framed: boolean) => {
+      // El encuadre queda montado hasta la próxima petición (segunda pasada).
+      if (framed) setRevealHighlightKey(frame.targetKey);
+      onRevealResultRef.current?.(frame.id, framed ? "shown" : "missing");
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!revealHighlightKey) return;
+    const timeoutId = window.setTimeout(
+      () => setRevealHighlightKey(null),
+      REVEAL_HIGHLIGHT_MS,
+    );
+    return () => window.clearTimeout(timeoutId);
+  }, [revealHighlightKey]);
 
   /** Sólo abre el panel lateral; no confundir con expandir ramas del mapa. */
   /*
@@ -1556,6 +1902,7 @@ export function OrgMapView({
                 selectedPersonId={selectedPersonId}
                 selectedRelationId={selectedRelationId}
               >
+              <OrgRevealHighlightContext.Provider value={revealHighlightKey}>
               <ReactFlow
                 className={[
                   "org-map-flow relative z-1 h-full w-full",
@@ -1610,7 +1957,13 @@ export function OrgMapView({
                   nodeByIdRef={nodeByIdRef}
                   layoutRootId={orgMapNodeKey(layoutRoot)}
                 />
+                <OrgMapRevealCamera
+                  frame={revealFrame}
+                  onFramed={handleRevealFramed}
+                  userGestureAtRef={userGestureAtRef}
+                />
               </ReactFlow>
+              </OrgRevealHighlightContext.Provider>
               </OrgMapSelectionProvider>
             </div>
           </section>

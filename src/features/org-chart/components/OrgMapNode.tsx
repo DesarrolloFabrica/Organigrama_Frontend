@@ -17,6 +17,7 @@ import { WorkforceEventBadge } from "./WorkforceEventBadge";
 import { OrgMapExpandedTeamPanel } from "./OrgMapExpandedTeamPanel";
 import { OrgMapOrbitRequisitionsForNode } from "./OrgMapOrbitRequisitions";
 import { useOrgMapSelection } from "../context/OrgMapSelectionContext";
+import { useOrgRevealHighlightKey } from "../context/OrgRevealHighlightContext";
 import { OrgMapNodePhoto } from "./OrgMapNodePhoto";
 import { OrgMapVacancyGlyph } from "./OrgMapVacancyGlyph";
 import {
@@ -107,6 +108,8 @@ function OrgMapNodeComponent({ id, data }: NodeProps) {
     selectedPersonId ?? "",
     selectedRelationId,
   ) && selectedPersonId != null;
+  /** Posición recién localizada por el buscador (anillo temporal aditivo). */
+  const isRevealHighlighted = useOrgRevealHighlightKey() === id;
   const flowIdentity = useFlowAreaIdentity();
   const updateNodeInternals = useUpdateNodeInternals();
 
@@ -223,6 +226,8 @@ function OrgMapNodeComponent({ id, data }: NodeProps) {
       data-node-kind={isVacancy ? "vacancy" : "person"}
       data-expanded={isExpanded ? "true" : "false"}
       data-selected={isSelected ? "true" : "false"}
+      data-org-node-key={id}
+      data-reveal-highlight={isRevealHighlighted ? "true" : undefined}
       aria-label={
         isVacancy
           ? `Plaza disponible: ${node.name}`
