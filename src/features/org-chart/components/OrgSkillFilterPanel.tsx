@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useOrgSkillFilter } from "../context/OrgSkillFilterContext";
+import { explorerPathFromSkillFilter } from "../utils/orgSkillExplorerBridge";
 import { OrgSkillTruncatedLabel } from "./OrgSkillTruncatedLabel";
 import {
   describeSkillWarning,
@@ -38,6 +40,8 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
   const dropped = droppedSkillKeys(state, data);
   const total = data?.total ?? 0;
   const lastSkill = state.skills[state.skills.length - 1];
+  // Solo si el explorador puede expresar la misma consulta (un único contexto).
+  const explorerPath = explorerPathFromSkillFilter(state);
 
   return (
     <section
@@ -209,6 +213,14 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                 dentro de tu alcance. Quien no tiene perfil publicado no aparece,
                 lo que no significa que carezca de la skill.
               </p>
+              {explorerPath ? (
+                <Link
+                  to={explorerPath}
+                  className="mt-1 inline-block text-[10.5px] text-cyan-200/85 underline-offset-2 hover:text-cyan-100 hover:underline"
+                >
+                  Abrir esta consulta en el explorador →
+                </Link>
+              ) : null}
 
               {total > 0 ? (
                 <button

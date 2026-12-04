@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useOrgSkillFilter } from "../../org-chart/context/OrgSkillFilterContext";
+import { skillFilterFromExplorerCriteria } from "../../org-chart/utils/orgSkillExplorerBridge";
+import { MAX_SKILL_FILTERS } from "../../org-chart/utils/orgSkillFilter";
+import { buildOrgLocatePersonState } from "../../org-chart/utils/orgTreeReveal";
 import { PersonDetailPanel } from "../../org-chart/components/PersonDetailPanel";
 import type { ProfileModuleCode } from "../../org-chart/components/profile-modules/profile-module.types";
 import { OrgChartVersionBar } from "../../org-chart/components/OrgChartVersionBar";
@@ -71,6 +75,34 @@ export function CompetencyExplorerPage() {
     updateQuery(broadenCompetencyPeopleQuery(query));
   }
 
+  // Puente con el árbol (fase 6): misma consulta o una persona, en el mapa.
+  const navigate = useNavigate();
+  const skillFilter = useOrgSkillFilter();
+  const treeFilter = useMemo(
+    () =>
+      displayData
+        ? skillFilterFromExplorerCriteria(displayData.selectedCriteria)
+        : null,
+    [displayData],
+  );
+  const showInTreeUnavailable = !displayData
+    ? "Esperando el resultado de la consulta"
+    : displayData.total === 0
+      ? "No hay personas que marcar en el árbol"
+      : !treeFilter
+        ? `El árbol admite como máximo ${MAX_SKILL_FILTERS} skills`
+        : null;
+
+  function showInTree() {
+    if (!skillFilter || !treeFilter) return;
+    skillFilter.dispatch({ type: "replace", state: treeFilter });
+    navigate("/org");
+  }
+
+  function locateInTree(personId: string) {
+    navigate("/org", { state: buildOrgLocatePersonState(personId) });
+  }
+
   const isInitialPending = search.isPending && !search.data;
   const detailOpen = Boolean(selectedPersonId);
 
@@ -95,6 +127,8 @@ export function CompetencyExplorerPage() {
               updateQuery(toggleCompetencySkill(query, code))
             }
             onClear={() => updateQuery(EMPTY_COMPETENCY_PEOPLE_QUERY)}
+            onShowInTree={skillFilter ? showInTree : undefined}
+            showInTreeUnavailable={showInTreeUnavailable}
           />
 
           {search.data?.warnings.length ? (
@@ -144,6 +178,7 @@ export function CompetencyExplorerPage() {
                 }
                 onBroaden={broadenQuery}
                 onOpenPerson={setSelectedPersonId}
+                onLocatePerson={locateInTree}
                 onPageChange={(nextPage) =>
                   setPaginationState({ querySignature, page: nextPage })
                 }

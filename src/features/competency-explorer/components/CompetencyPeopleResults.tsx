@@ -15,6 +15,7 @@ type Props = {
   onSelectDomain: (code: string) => void;
   onBroaden: () => void;
   onOpenPerson: (personId: string) => void;
+  onLocatePerson?: (personId: string) => void;
   onPageChange: (page: number) => void;
 };
 
@@ -28,6 +29,7 @@ export function CompetencyPeopleResults({
   onSelectDomain,
   onBroaden,
   onOpenPerson,
+  onLocatePerson,
   onPageChange,
 }: Props) {
   const state = resolveCompetencyPeopleSearchViewState({
@@ -133,7 +135,11 @@ export function CompetencyPeopleResults({
       <ul className="space-y-3">
         {(data?.people ?? []).map((person) => (
           <li key={person.personId}>
-            <CompetencyPersonCard person={person} onOpen={onOpenPerson} />
+            <CompetencyPersonCard
+              person={person}
+              onOpen={onOpenPerson}
+              onLocate={onLocatePerson}
+            />
           </li>
         ))}
       </ul>
