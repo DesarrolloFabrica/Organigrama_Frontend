@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useOrgSkillFilter } from "../context/OrgSkillFilterContext";
+import { OrgSkillTruncatedLabel } from "./OrgSkillTruncatedLabel";
 import {
   describeSkillWarning,
   droppedSkillKeys,
@@ -97,9 +98,10 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                 data-skill-key={s.key}
               >
                 <span className="min-w-0">
-                  <span className="block truncate font-medium text-amber-50">
-                    {s.skill.label}
-                  </span>
+                  <OrgSkillTruncatedLabel
+                    className="block truncate font-medium text-amber-50"
+                    text={s.skill.label}
+                  />
                   <span className="block truncate text-[9.5px] text-slate-400">
                     {skillContextLabel(s)}
                   </span>
