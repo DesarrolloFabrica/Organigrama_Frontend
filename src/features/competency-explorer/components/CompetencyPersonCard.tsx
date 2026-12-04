@@ -9,9 +9,12 @@ import {
 export function CompetencyPersonCard({
   person,
   onOpen,
+  onLocate,
 }: {
   person: CompetencyPeopleSearchPerson;
   onOpen: (personId: string) => void;
+  /** Ubica a la persona en el árbol del organigrama (fase 6). */
+  onLocate?: (personId: string) => void;
 }) {
   const photoUrl = withPhotoAccessToken(person.photoUrl);
   const initials = competencyPersonInitials(person.displayName);
@@ -73,7 +76,17 @@ export function CompetencyPersonCard({
             </ul>
           ) : null}
 
-          <div className="mt-4 border-t border-slate-700/50 pt-3 text-right">
+          <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-slate-700/50 pt-3">
+            {onLocate ? (
+              <button
+                type="button"
+                onClick={() => onLocate(person.personId)}
+                aria-label={`Ubicar a ${person.displayName} en el árbol`}
+                className="rounded-lg border border-slate-600/50 px-3 py-1.5 text-[12px] text-slate-200 outline-none transition hover:border-cyan-300/40 hover:text-cyan-50 focus-visible:ring-2 focus-visible:ring-cyan-300/45"
+              >
+                Ubicar en el árbol
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => onOpen(person.personId)}

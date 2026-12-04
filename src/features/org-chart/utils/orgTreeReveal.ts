@@ -232,6 +232,28 @@ export function readOrgRevealFocus(state: unknown): OrgRevealFocus | null {
   return { location: location as OrgPersonLocation, hop: focus.hop };
 }
 
+/**
+ * Petición de ubicar a una persona al llegar al mapa principal desde otra
+ * vista (p. ej. el explorador de competencias). A diferencia del foco, solo
+ * lleva la persona: el mapa la localiza como el buscador de personas (ficha,
+ * selector si tiene varias posiciones y avisos).
+ */
+export const ORG_LOCATE_PERSON_STATE_KEY = "orgLocatePerson";
+
+export function buildOrgLocatePersonState(personId: string): Record<string, unknown> {
+  return { [ORG_LOCATE_PERSON_STATE_KEY]: { personId } };
+}
+
+export function readOrgLocatePersonRequest(state: unknown): string | null {
+  if (!state || typeof state !== "object") return null;
+  const raw = (state as Record<string, unknown>)[ORG_LOCATE_PERSON_STATE_KEY];
+  if (!raw || typeof raw !== "object") return null;
+  const personId = (raw as { personId?: unknown }).personId;
+  if (typeof personId !== "string") return null;
+  const trimmed = personId.trim();
+  return trimmed && trimmed.length <= 64 ? trimmed : null;
+}
+
 /** Selector de la tarjeta de una posición (`data-org-node-key`). */
 export function orgNodeKeySelector(nodeKey: string): string {
   return `[data-org-node-key="${nodeKey.replace(/["\\]/g, "\\$&")}"]`;

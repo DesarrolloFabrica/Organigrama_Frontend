@@ -560,3 +560,106 @@ test.describe("Skills en el árbol", () => {
     await expectTotal(page, result.total);
   });
 });
+
+test.describe("Puente con el explorador de competencias (fase 6)", () => {
+  const EXPLORER_API = "/api/org-chart/competency-people-search";
+  const POWER_BI_EXPLORER =
+    "/org/competency-explorer?domain=DATA_ANALYTICS&specialty=BUSINESS_INTELLIGENCE&skills=power_bi_qa";
+
+  type ExplorerResponse = {
+    total: number;
+    authorizedUniverseTotal: number;
+    people: { personId: string; displayName: string }[];
+    pagination: { totalPages: number };
+  };
+
+  function nextExplorerSearch(page: Page) {
+    return page
+      .waitForResponse((r) => r.url().includes(EXPLORER_API) && r.ok())
+      .then(async (r) => (await r.json()) as ExplorerResponse);
+  }
+
+  const revealed = (page: Page, personId: string) =>
+    page
+      .locator(
+        `[data-org-node-key="${personId}"][data-reveal-highlight="true"], [data-org-node-key^="${personId}::"][data-reveal-highlight="true"]`,
+      )
+      .first();
+
+  test("explorador → árbol: «Ver en el árbol» marca exactamente la misma consulta", async ({ page }) => {
+    await login(page);
+    const explorerPending = nextExplorerSearch(page);
+    await page.goto(`${FRONTEND}${POWER_BI_EXPLORER}`);
+    const explorer = await explorerPending;
+    expect(explorer.total).toBeGreaterThan(0);
+
+    const tree = await nextMainSearch(page, () =>
+      page.getByRole("button", { name: "Ver en el árbol" }).click(),
+    );
+    await expect(page).toHaveURL(new RegExp(`${FRONTEND}/org$`));
+    expect(tree.total).toBe(explorer.total);
+    if (explorer.pagination.totalPages === 1) {
+      expect(new Set(tree.people.map((p) => p.personId))).toEqual(
+        new Set(explorer.people.map((p) => p.personId)),
+      );
+    }
+    await expectTotal(page, explorer.total);
+    await expect(panel(page).getByText("Power BI QA", { exact: true })).toBeVisible();
+    // El árbol no se expande solo: la raíz cuenta todas las coincidencias ubicadas.
+    await expect(branchCount(page, "1144")).toHaveAttribute("data-skill-branch-count", String(tree.locatedTotal));
+  });
+
+  test("permisos: con un coordinador, el puente conserva su universo (mismo total en ambos)", async ({ page }) => {
+    await login(page, COORDINADOR);
+    const explorerPending = nextExplorerSearch(page);
+    await page.goto(`${FRONTEND}/org/competency-explorer?domain=DATA_ANALYTICS`);
+    const explorer = await explorerPending;
+    const button = page.getByRole("button", { name: "Ver en el árbol" });
+    if (explorer.total === 0) {
+      await expect(button).toBeDisabled();
+      return;
+    }
+    const tree = await nextMainSearch(page, () => button.click());
+    expect(tree.total).toBe(explorer.total);
+    // Mismo universo autorizado que el explorador para este usuario.
+    expect(tree.authorizedUniverseTotal).toBe(explorer.authorizedUniverseTotal);
+  });
+
+  test("árbol → explorador: solo con un único contexto y con el mismo total", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    const tree = await nextMainSearch(page, () => addSkill(page, "power", "Power BI QA"));
+    const link = panel(page).getByRole("link", { name: /Abrir esta consulta en el explorador/ });
+    await expect(link).toBeVisible();
+
+    const explorerPending = nextExplorerSearch(page);
+    await link.click();
+    await expect(page).toHaveURL(
+      /\/org\/competency-explorer\?domain=DATA_ANALYTICS&specialty=BUSINESS_INTELLIGENCE&skills=power_bi_qa$/,
+    );
+    const explorer = await explorerPending;
+    expect(explorer.total).toBe(tree.total);
+
+    // De vuelta en el mapa, el filtro sigue; una skill de otro contexto retira el enlace.
+    await page.goBack();
+    await expect(panel(page)).toBeVisible();
+    await addSkill(page, "comunic", "Comunicación efectiva QA");
+    await expect(panel(page).locator("li.org-skill-filter-chip")).toHaveCount(2);
+    await expect(link).toHaveCount(0);
+  });
+
+  test("explorador → árbol: «Ubicar en el árbol» abre la ficha y revela su posición", async ({ page }) => {
+    await login(page);
+    const explorerPending = nextExplorerSearch(page);
+    await page.goto(`${FRONTEND}${POWER_BI_EXPLORER}`);
+    const explorer = await explorerPending;
+    const person = explorer.people[0]!;
+
+    await page
+      .getByRole("button", { name: `Ubicar a ${person.displayName} en el árbol` })
+      .click();
+    await expect(page).toHaveURL(/\/org(\/team\/\d+.*)?$/);
+    await expect(detail(page)).toContainText(person.displayName);
+    await expect(revealed(page, person.personId)).toBeVisible({ timeout: 25000 });
+  });
+});

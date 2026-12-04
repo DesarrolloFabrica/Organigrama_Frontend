@@ -11,6 +11,12 @@ type Props = {
   onRemoveSpecialty: () => void;
   onRemoveSkill: (code: string) => void;
   onClear: () => void;
+  /**
+   * Muestra la misma consulta sobre el árbol del organigrama (fase 6). Sin
+   * callback no se ofrece; con `showInTreeUnavailable` se muestra deshabilitado.
+   */
+  onShowInTree?: () => void;
+  showInTreeUnavailable?: string | null;
 };
 
 export function ActiveQueryBar({
@@ -21,6 +27,8 @@ export function ActiveQueryBar({
   onRemoveSpecialty,
   onRemoveSkill,
   onClear,
+  onShowInTree,
+  showInTreeUnavailable = null,
 }: Props) {
   if (!query.domainCode) {
     return (
@@ -87,13 +95,26 @@ export function ActiveQueryBar({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onClear}
-          className="shrink-0 rounded-lg border border-slate-600/50 px-2.5 py-1.5 text-[12px] text-slate-300 outline-none transition-colors hover:border-slate-400/50 hover:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-300/45"
-        >
-          Limpiar consulta
-        </button>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {onShowInTree ? (
+            <button
+              type="button"
+              onClick={onShowInTree}
+              disabled={Boolean(showInTreeUnavailable)}
+              title={showInTreeUnavailable ?? "Marca a estas personas en el árbol del organigrama"}
+              className="rounded-lg border border-cyan-400/30 bg-cyan-950/30 px-2.5 py-1.5 text-[12px] text-cyan-50 outline-none transition-colors hover:border-cyan-300/45 hover:bg-cyan-950/50 focus-visible:ring-2 focus-visible:ring-cyan-300/45 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Ver en el árbol
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onClear}
+            className="shrink-0 rounded-lg border border-slate-600/50 px-2.5 py-1.5 text-[12px] text-slate-300 outline-none transition-colors hover:border-slate-400/50 hover:text-slate-100 focus-visible:ring-2 focus-visible:ring-cyan-300/45"
+          >
+            Limpiar consulta
+          </button>
+        </div>
       </div>
     </section>
   );

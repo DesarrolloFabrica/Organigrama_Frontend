@@ -43,7 +43,9 @@ export type OrgSkillFilterAction =
   | { type: "remove"; key: string }
   | { type: "clear" }
   | { type: "setDomain"; domain: OrgSkillLabel | null }
-  | { type: "setSpecialty"; specialty: OrgSkillSpecialtyFilter | null };
+  | { type: "setSpecialty"; specialty: OrgSkillSpecialtyFilter | null }
+  /** Sustituye toda la selección (p. ej. «Ver en el árbol» desde el explorador). */
+  | { type: "replace"; state: OrgSkillFilterState };
 
 export function skillFilterReducer(
   state: OrgSkillFilterState,
@@ -78,7 +80,25 @@ export function skillFilterReducer(
       }
       return { ...state, specialty };
     }
+    case "replace": {
+      const next = normalizeSkillFilter(action.state);
+      return skillFilterSignature(next) === skillFilterSignature(state) ? state : next;
+    }
   }
+}
+
+/** Sin duplicados, con el tope de skills y la especialidad dentro de su dominio. */
+function normalizeSkillFilter(input: OrgSkillFilterState): OrgSkillFilterState {
+  const seen = new Set<string>();
+  const skills = input.skills
+    .filter((s) => (seen.has(s.key) ? false : (seen.add(s.key), true)))
+    .slice(0, MAX_SKILL_FILTERS);
+  const domain = input.domain ?? null;
+  const specialty =
+    domain && input.specialty && input.specialty.domainCode === domain.code
+      ? input.specialty
+      : null;
+  return { skills, domain, specialty };
 }
 
 /** Hay criterios de competencias: skills o filtro de dominio. */

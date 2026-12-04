@@ -26,6 +26,7 @@ import {
   findCanvasStepIndex,
   ORG_REVEAL_FOCUS_STATE_KEY,
   planRevealNavigation,
+  readOrgLocatePersonRequest,
   readOrgRevealFocus,
   revealStepKey,
   type OrgRevealFocus,
@@ -428,7 +429,8 @@ export function useOrgPersonLocator({
   /*
    * Llegada con foco (desde otra vista): se consume una vez, se quita del
    * historial (atrás/adelante no lo repiten) y se revela cuando el lienzo
-   * tiene su árbol.
+   * tiene su árbol. Una petición de ubicar a una persona (explorador de
+   * competencias) sigue el mismo flujo que el buscador de personas.
    */
   const treeReady =
     canvas.tree != null &&
@@ -439,11 +441,18 @@ export function useOrgPersonLocator({
   useEffect(() => {
     if (!treeReady || consumedRevealFocusKeys.has(routeKey)) return;
     const focus = readOrgRevealFocus(routeState);
-    if (!focus) return;
+    if (focus) {
+      consumedRevealFocusKeys.add(routeKey);
+      seqRef.current += 1;
+      revealLocation(seqRef.current, focus.location, focus.hop);
+      return;
+    }
+    const personToLocate = readOrgLocatePersonRequest(routeState);
+    if (!personToLocate) return;
     consumedRevealFocusKeys.add(routeKey);
-    seqRef.current += 1;
-    revealLocation(seqRef.current, focus.location, focus.hop);
-  }, [revealLocation, routeKey, routeState, treeReady]);
+    // Fuera del ciclo del efecto: la búsqueda abre la ficha y cambia el estado.
+    queueMicrotask(() => void locatePerson(personToLocate));
+  }, [locatePerson, revealLocation, routeKey, routeState, treeReady]);
 
   return {
     status,
