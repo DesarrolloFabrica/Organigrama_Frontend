@@ -16,7 +16,32 @@ Commits exclusivos (rama `feat/localizar-persona-arbol-20261204`, sobre `b3d2927
 - fase 1: `223fab2`;
 - fase 2: `fc44665`;
 - fase 5, tooltip de etiquetas truncadas: `3fa8e08`;
-- fase 5, documentación: el commit siguiente a `3fa8e08`.
+- fase 5, documentación: `32960f9`;
+- restricción de integración con el PDF: el commit siguiente a `32960f9`.
+
+## Restricción vigente de integración (desde el 4-dic-2026)
+
+El exportador PDF se desarrolla en otra sesión y **se despliega primero**. Los dos desarrollos parten de `b3d2927` (frontend) y `06ecd19` (backend).
+
+Mientras tanto, el buscador:
+- avanza solo en local y en QA;
+- no integra el PDF;
+- no despliega ni toca producción, las ramas o worktrees del PDF ni `main`;
+- registra cada cambio en un commit independiente, respaldado en su rama.
+
+Cuando el PDF esté desplegado:
+1. El usuario entregará los SHA definitivos.
+2. Se creará una rama de integración nueva desde ellos.
+3. Se incorporarán solo los commits de `git log --reverse b3d2927..origin/feat/localizar-persona-arbol-20261204`.
+4. Antes de desplegar se ejecutará la regresión de las dos funcionalidades y de las anteriores.
+
+**Único archivo compartido con el PDF:** `services/orgChartService.ts`.
+- El PDF añade el formato `pdf` y los mensajes de los 503.
+- El buscador añade `OrgChartHttpError` y 3 llamadas.
+- No hay conflicto textual (`merge-tree`).
+- La descarga del PDF usa su propio `fetch` (`requestOrgChartExport`), no `getJson`, así que el cambio de tipo de error no le afecta. Lo verifiqué sobre `c5409a6`.
+
+Detalle en el backend: `docs/BUSCADOR-SKILLS-EXPEDIENTE.md` §11 y `docs/CONTINUIDAD-ORGANIGRAMA.md`.
 
 ## Flujo
 
