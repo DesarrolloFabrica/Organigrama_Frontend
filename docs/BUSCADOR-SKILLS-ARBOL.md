@@ -1,6 +1,13 @@
 # Buscador de skills en el árbol (fase 2 del buscador de skills)
 
-Estado (fase 6, 4-dic-2026): **respaldado en GitHub** en la rama propia. Sin despliegue, sin fusionar y sin integración con el PDF. **La validación con la sesión institucional está pendiente** (ver más abajo).
+Estado (fase 7A, 6-dic-2026): **integrado en local sobre la producción con PDF**, sin desplegar y sin *push*.
+- El PDF se publicó el 6-dic-2026 (frontend `c5409a6` al 100 %).
+- La rama `integracion/pdf-skills-20261206` parte de `c5409a6ba87b8889777d83f4e660e30916a939f6` e incorpora por `cherry-pick -x` los 7 commits del buscador. No hubo conflictos.
+- Detalle, pruebas, comparación del PDF, despliegue al 0 % y reversión en `docs/INTEGRACION-PDF-SKILLS-20261206.md`, igual en el backend.
+- La rama original `feat/localizar-persona-arbol-20261204` no se modificó.
+- **La validación con la sesión institucional sigue pendiente.**
+
+Estado anterior (fase 6, 4-dic-2026): respaldado en GitHub en la rama propia, sin despliegue y sin integración con el PDF.
 
 Documentación del backend, en la misma rama:
 - `docs/BUSCADOR-SKILLS-ARBOL.md`: contratos, reglas, permisos, conteo y la restricción de no desplegar desde una base antigua.
@@ -21,9 +28,11 @@ Commits exclusivos (rama `feat/localizar-persona-arbol-20261204`, sobre `b3d2927
 - fase 6, puente con el explorador: `b66cae6`;
 - fase 6, documentación: el commit siguiente a `b66cae6`.
 
-## Restricción vigente de integración (desde el 4-dic-2026)
+## Restricción de integración (4-dic-2026; cumplida el 6-dic-2026)
 
-El exportador PDF se desarrolla en otra sesión y **se despliega primero**. Los dos desarrollos parten de `b3d2927` (frontend) y `06ecd19` (backend).
+> **Histórico.** El PDF ya está publicado (backend `b710a70-final` y frontend `c5409a6`, 6-dic-2026). La integración se hizo en `integracion/pdf-skills-20261206` (ver `docs/INTEGRACION-PDF-SKILLS-20261206.md`). Lo que sigue documenta la regla de entonces.
+
+El exportador PDF se desarrollaba en otra sesión y **se desplegaba primero**. Los dos desarrollos parten de `b3d2927` (frontend) y `06ecd19` (backend).
 
 Mientras tanto, el buscador:
 - avanza solo en local y en QA;
