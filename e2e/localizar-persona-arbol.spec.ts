@@ -10,11 +10,18 @@
  *     npx playwright test e2e/localizar-persona-arbol.spec.ts
  */
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { qaNodeKeys } from "./qa-node-keys";
 
 const FRONTEND = process.env.SMOKE_FRONTEND_URL?.trim() ?? "";
 const API = process.env.SMOKE_API_BASE_URL?.trim() ?? "";
 const QA_EMAIL = "qa_sintetico_directora@cun.edu.co";
 const FORBIDDEN_PORTS = [":5173", ":5174", ":3000", ":3001"];
+/** Claves de nodo y relationId leídos de la base QA (los ids cambian al rearmarla). */
+const keys = qaNodeKeys(API, QA_EMAIL);
+
+/** URL de la página de equipo de `bossId` con su posición exacta. */
+const teamUrl = (bossId: string, relationId: string) =>
+  new RegExp(`/org/team/${bossId}\\?relationId=${relationId}(&|$)`);
 
 test.skip(
   !FRONTEND ||
@@ -113,40 +120,47 @@ test.describe("Localizar persona en el árbol", () => {
   });
 
   test("2 · rama contraída: abre la fila de la raíz", async ({ page }) => {
+    const directora = await keys.node("900100");
     await openMain(page);
-    await expect(page.locator('[data-org-node-key="900100::9"]')).toHaveCount(0);
+    await expect(page.locator(`[data-org-node-key="${directora}"]`)).toHaveCount(0);
     await search(page, "Directora QA Sintética");
-    await expect(highlighted(page, "900100::9")).toBeVisible();
+    await expect(highlighted(page, directora)).toBeVisible();
     await expect(detail(page)).toContainText("Directora QA Sintética");
-    await expectInsideCanvas(page, "900100::9");
+    await expectInsideCanvas(page, directora);
   });
 
   test("3 · rama no cargada: abre el hub y resalta la mini tarjeta (sin cargas repetidas)", async ({ page }) => {
+    const [directora, fabrica] = [await keys.node("900100"), await keys.node("900145")];
     await openMain(page);
     const children = countRequests(page, "/api/org-chart/children/900100");
     await search(page, "Coordinador Fábrica QA");
-    await expect(highlighted(page, "900145::31")).toBeVisible();
+    await expect(highlighted(page, fabrica)).toBeVisible();
     await expect(
-      page.locator('[data-org-node-key="900100::9"] [data-org-node-key="900145::31"]'),
+      page.locator(`[data-org-node-key="${directora}"] [data-org-node-key="${fabrica}"]`),
     ).toHaveCount(1);
-    await expectInsideCanvas(page, "900145::31");
+    await expectInsideCanvas(page, fabrica);
     children.stop();
     expect(children.seen.length).toBeLessThanOrEqual(1);
   });
 
   test("4 · otra coordinación y equipo de más de 15: lista virtualizada", async ({ page }) => {
+    const [b2b, auxiliar] = [await keys.relation("900140"), await keys.node("900207")];
     await openMain(page);
     await search(page, "Auxiliar B2B QA Lista 07");
-    await page.waitForURL(/\/org\/team\/900140\?relationId=28/);
-    await expect(highlighted(page, "900207::67")).toBeVisible();
+    await page.waitForURL(teamUrl("900140", b2b));
+    await expect(highlighted(page, auxiliar)).toBeVisible();
     await expect(detail(page)).toContainText("Auxiliar B2B QA Lista 07");
-    const card = await page.locator('[data-org-node-key="900207::67"]').boundingBox();
+    const card = await page.locator(`[data-org-node-key="${auxiliar}"]`).boundingBox();
     expect(card).toBeTruthy();
     expect(card!.y).toBeGreaterThan(0);
     expect(card!.y + card!.height).toBeLessThan(900);
   });
 
   test("5 · varias posiciones: selector y navegación a la elegida", async ({ page }) => {
+    const [coordinadora, analista] = [
+      await keys.relation("900102"),
+      await keys.node("900120", "900102"),
+    ];
     await openMain(page);
     await search(page, "Analista QA Dos Jefes");
     const chooser = page.getByRole("dialog", { name: /Posiciones de Analista QA Dos Jefes/ });
@@ -154,8 +168,8 @@ test.describe("Localizar persona en el árbol", () => {
     await expect(chooser.getByRole("button")).toHaveCount(3); // 2 posiciones + cerrar
     await expect(detail(page)).toContainText("Analista QA Dos Jefes");
     await chooser.getByRole("button", { name: /Coordinadora QA Dos/ }).click();
-    await page.waitForURL(/\/org\/team\/900102\?relationId=2/);
-    await expect(highlighted(page, "900120::16")).toBeVisible();
+    await page.waitForURL(teamUrl("900102", coordinadora));
+    await expect(highlighted(page, analista)).toBeVisible();
   });
 
   test("6 · sin ubicación: aviso y ficha abierta", async ({ page }) => {
@@ -167,6 +181,7 @@ test.describe("Localizar persona en el árbol", () => {
   });
 
   test("7 y 13 · ubicación no disponible o error de red: aviso con reintento", async ({ page }) => {
+    const contenidos = await keys.node("900147");
     await openMain(page);
     await page.route("**/api/org-chart/person/900147/locations*", (route) =>
       route.fulfill({ status: 403, body: "{}" }),
@@ -177,7 +192,7 @@ test.describe("Localizar persona en el árbol", () => {
     await page.unroute("**/api/org-chart/person/900147/locations*");
     await page.getByRole("button", { name: "Reintentar" }).click();
     await page.waitForURL(/\/org\/team\/900146/);
-    await expect(highlighted(page, "900147::33")).toBeVisible();
+    await expect(highlighted(page, contenidos)).toBeVisible();
   });
 
   test("13 · respuesta incompleta: aviso, sin navegación", async ({ page }) => {
@@ -195,17 +210,24 @@ test.describe("Localizar persona en el árbol", () => {
   });
 
   test("8 · búsquedas consecutivas en ramas distintas", async ({ page }) => {
+    const [coordUno, analistaUno, lider, contenidos] = [
+      await keys.relation("900101"),
+      await keys.node("900103"),
+      await keys.relation("900146"),
+      await keys.node("900147"),
+    ];
     await openMain(page);
     await search(page, "Analista QA Uno");
-    await page.waitForURL(/\/org\/team\/900101\?relationId=1/);
-    await expect(highlighted(page, "900103::3")).toBeVisible();
+    await page.waitForURL(teamUrl("900101", coordUno));
+    await expect(highlighted(page, analistaUno)).toBeVisible();
     await search(page, "Analista Contenidos QA Uno");
-    await page.waitForURL(/\/org\/team\/900146\?relationId=32/);
-    await expect(highlighted(page, "900147::33")).toBeVisible();
+    await page.waitForURL(teamUrl("900146", lider));
+    await expect(highlighted(page, contenidos)).toBeVisible();
     await expect(detail(page)).toContainText("Analista Contenidos QA Uno");
   });
 
   test("9 · una selección nueva cancela la anterior en curso", async ({ page }) => {
+    const fabrica = await keys.node("900145");
     await openMain(page);
     await page.route("**/api/org-chart/person/900103/locations*", async (route) => {
       await new Promise((r) => setTimeout(r, 1500));
@@ -213,17 +235,18 @@ test.describe("Localizar persona en el árbol", () => {
     });
     await search(page, "Analista QA Uno");
     await search(page, "Coordinador Fábrica QA");
-    await expect(highlighted(page, "900145::31")).toBeVisible();
+    await expect(highlighted(page, fabrica)).toBeVisible();
     await page.waitForTimeout(2500);
     expect(page.url()).toMatch(/\/org$/);
     await expect(detail(page)).toContainText("Coordinador Fábrica QA");
   });
 
   test("10 · restauración: «Volver» sube por la jerarquía hasta el mapa", async ({ page }) => {
+    const analistaUno = await keys.node("900103");
     await openMain(page);
     await search(page, "Analista QA Uno");
     await page.waitForURL(/\/org\/team\/900101/);
-    await expect(highlighted(page, "900103::3")).toBeVisible();
+    await expect(highlighted(page, analistaUno)).toBeVisible();
     await page.getByRole("button", { name: "Volver" }).click();
     await page.waitForURL(/\/org\/team\/900100/);
     await page.getByRole("button", { name: "Volver" }).click();
@@ -237,10 +260,11 @@ test.describe("Localizar persona en el árbol", () => {
   });
 
   test("11 · fichas: la persona revelada sigue seleccionable y la ficha se puede cerrar", async ({ page }) => {
+    const directora = await keys.node("900100");
     await openMain(page);
     await search(page, "Directora QA Sintética");
-    await expect(highlighted(page, "900100::9")).toBeVisible();
-    await expect(page.locator('[data-org-node-key="900100::9"][data-selected="true"]')).toHaveCount(1);
+    await expect(highlighted(page, directora)).toBeVisible();
+    await expect(page.locator(`[data-org-node-key="${directora}"][data-selected="true"]`)).toHaveCount(1);
     await detail(page).getByRole("button", { name: /cerrar/i }).first().click();
     await expect(detail(page)).toHaveCount(0);
     // El anillo se retira solo.
@@ -248,23 +272,25 @@ test.describe("Localizar persona en el árbol", () => {
   });
 
   test("12 · nodo con vacantes de Orbit: la revelación conserva el encuadre", async ({ page }) => {
+    const docente = await keys.node("900156");
     await openMain(page);
     await search(page, "Docente LITE QA");
     await page.waitForURL(/\/org\/team\/900155/);
-    await expect(highlighted(page, "900156::39")).toBeVisible();
+    await expect(highlighted(page, docente)).toBeVisible();
     await expect(page.locator("section[data-orbit-requisitions]").first()).toBeVisible();
     // Tras la llegada de Orbit la cámara no se va a otra parte.
     await page.waitForTimeout(1800);
-    await expectInsideCanvas(page, "900156::39");
+    await expectInsideCanvas(page, docente);
   });
 
   test("sin solicitudes repetitivas: la misma persona dos veces = una consulta", async ({ page }) => {
+    const directora = await keys.node("900100");
     await openMain(page);
     const calls = countRequests(page, "/api/org-chart/person/900100/locations");
     await search(page, "Directora QA Sintética");
-    await expect(highlighted(page, "900100::9")).toBeVisible();
+    await expect(highlighted(page, directora)).toBeVisible();
     await search(page, "Directora QA Sintética");
-    await expect(highlighted(page, "900100::9")).toBeVisible();
+    await expect(highlighted(page, directora)).toBeVisible();
     calls.stop();
     expect(calls.seen).toHaveLength(1);
   });

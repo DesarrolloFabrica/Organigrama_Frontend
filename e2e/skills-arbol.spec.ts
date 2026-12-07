@@ -10,6 +10,7 @@
  *     npx playwright test e2e/skills-arbol.spec.ts
  */
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { qaNodeKeys } from "./qa-node-keys";
 
 const FRONTEND = process.env.SMOKE_FRONTEND_URL?.trim() ?? "";
 const API = process.env.SMOKE_API_BASE_URL?.trim() ?? "";
@@ -18,6 +19,9 @@ const DIRECTORA = "qa_sintetico_directora@cun.edu.co";
 const COORDINADOR = "qa_sintetico_coord1@cun.edu.co";
 const SIN_PERMISOS = "qa_sintetico_sinpermisos@cun.edu.co";
 const FORBIDDEN_PORTS = [":5173", ":5174", ":3000", ":3001"];
+/** Claves de nodo y relationId leídos de la base QA (los ids cambian al rearmarla). */
+const keys = qaNodeKeys(API, DIRECTORA);
+const key = (personId: string) => keys.node(personId);
 
 test.skip(
   !FRONTEND ||
@@ -236,8 +240,8 @@ test.describe("Skills en el árbol", () => {
     await expect(panel(page)).not.toContainText("Monitora Especializaciones QA");
     // La Directora no tiene perfil: su tarjeta sigue en el árbol, sin «Coincide».
     await card(page, "1144").getByRole("button", { name: "Expandir equipo en panel" }).click();
-    await expect(card(page, "900100::9")).toBeVisible();
-    await expect(card(page, "900100::9")).not.toHaveAttribute("data-skill-match", "true");
+    await expect(card(page, await key("900100"))).toBeVisible();
+    await expect(card(page, await key("900100"))).not.toHaveAttribute("data-skill-match", "true");
   });
 
   test("9, 10 y 14 · ramas contraídas y no cargadas: contadores y resaltado persistente", async ({ page }) => {
@@ -247,18 +251,18 @@ test.describe("Skills en el árbol", () => {
     await addSkill(page, "power", "Power BI QA");
     await expectTotal(page, 8);
     await card(page, "1144").getByRole("button", { name: "Expandir equipo en panel" }).click();
-    await expect(branchCount(page, "900100::9")).toHaveAttribute("data-skill-branch-count", "8");
-    await card(page, "900100::9").getByRole("button", { name: "Expandir equipo en panel" }).click();
+    await expect(branchCount(page, await key("900100"))).toHaveAttribute("data-skill-branch-count", "8");
+    await card(page, await key("900100")).getByRole("button", { name: "Expandir equipo en panel" }).click();
     // Mini tarjeta del hub: coincidencia propia, persistente.
-    await expect(page.locator('[data-org-node-key="900162::51"][data-skill-match="true"]')).toBeVisible();
+    await expect(page.locator(`[data-org-node-key="${await key("900162")}"][data-skill-match="true"]`)).toBeVisible();
     // Fábrica: su equipo no está cargado y aun así cuenta 4.
-    await expect(branchCount(page, "900145::31")).toHaveAttribute("data-skill-branch-count", "4");
+    await expect(branchCount(page, await key("900145"))).toHaveAttribute("data-skill-branch-count", "4");
     fabricaChildren.stop();
     expect(fabricaChildren.seen).toHaveLength(0);
     // No se expandieron ramas por su cuenta.
-    await expect(page.locator('[data-org-node-key="900147::33"]')).toHaveCount(0);
+    await expect(page.locator(`[data-org-node-key="${await key("900147")}"]`)).toHaveCount(0);
     await page.waitForTimeout(3600);
-    await expect(page.locator('[data-org-node-key="900162::51"][data-skill-match="true"]')).toBeVisible();
+    await expect(page.locator(`[data-org-node-key="${await key("900162")}"][data-skill-match="true"]`)).toBeVisible();
   });
 
   test("11 y 15 · ubicar desde la lista; varias posiciones abren el selector de la fase 1", async ({ page }) => {
@@ -267,7 +271,7 @@ test.describe("Skills en el árbol", () => {
     await addSkill(page, "power", "Power BI QA");
     await openList(page);
     await panel(page).getByRole("button", { name: "Ubicar a Desarrolladora QA en el árbol" }).click();
-    const target = page.locator('[data-org-node-key="900150::37"]').first();
+    const target = page.locator(`[data-org-node-key="${await key("900150")}"]`).first();
     await expect(target).toHaveAttribute("data-reveal-highlight", "true");
     await expect(target).toHaveAttribute("data-skill-match", "true");
     await expect(detail(page)).toContainText("Desarrolladora QA");
@@ -290,10 +294,10 @@ test.describe("Skills en el árbol", () => {
     await card(page, "1144").getByRole("button", { name: "Expandir equipo en panel" }).click();
     // Analista QA Dos Jefes (dos posiciones) y Analista Compartida QA (dos
     // posiciones) cuentan una vez en la rama de la Directora.
-    await expect(branchCount(page, "900100::9")).toHaveAttribute("data-skill-branch-count", "5");
-    await card(page, "900100::9").getByRole("button", { name: "Expandir equipo en panel" }).click();
-    await expect(branchCount(page, "900101::1")).toHaveAttribute("data-skill-branch-count", "1");
-    await expect(branchCount(page, "900102::2")).toHaveAttribute("data-skill-branch-count", "1");
+    await expect(branchCount(page, await key("900100"))).toHaveAttribute("data-skill-branch-count", "5");
+    await card(page, await key("900100")).getByRole("button", { name: "Expandir equipo en panel" }).click();
+    await expect(branchCount(page, await key("900101"))).toHaveAttribute("data-skill-branch-count", "1");
+    await expect(branchCount(page, await key("900102"))).toHaveAttribute("data-skill-branch-count", "1");
   });
 
   test("13 · más de 50 coincidencias: total global, paginación y conteos", async ({ page }) => {
@@ -334,13 +338,13 @@ test.describe("Skills en el árbol", () => {
     await openMain(page);
     await addSkill(page, "power", "Power BI QA");
     await card(page, "1144").getByRole("button", { name: "Expandir equipo en panel" }).click();
-    await card(page, "900100::9").getByRole("button", { name: "Expandir equipo en panel" }).click();
+    await card(page, await key("900100")).getByRole("button", { name: "Expandir equipo en panel" }).click();
     await expect(page.locator('[data-skill-match="true"]').first()).toBeVisible();
     await panel(page).getByRole("button", { name: "Limpiar" }).click();
     await expect(panel(page)).toHaveCount(0);
     await expect(page.locator('[data-skill-match="true"]')).toHaveCount(0);
     await expect(page.locator("[data-skill-branch-count]")).toHaveCount(0);
-    await expect(page.locator('[data-org-node-key="900162::51"]')).toBeVisible();
+    await expect(page.locator(`[data-org-node-key="${await key("900162")}"]`)).toBeVisible();
     expect(await page.evaluate(() => sessionStorage.getItem("organigrama.skillFilter.v1"))).toBeNull();
   });
 
@@ -381,7 +385,7 @@ test.describe("Skills en el árbol", () => {
       .click();
     await page.waitForURL(/\/org\/team\/900146/);
     await expectTotal(page, 8);
-    await expect(page.locator('[data-org-node-key="900147::33"][data-skill-match="true"]')).toBeVisible();
+    await expect(page.locator(`[data-org-node-key="${await key("900147")}"][data-skill-match="true"]`)).toBeVisible();
   });
 
   test("18 · error de red con reintento", async ({ page }) => {
@@ -445,7 +449,7 @@ test.describe("Skills en el árbol", () => {
     await expectTotal(page, 8);
     await expect(panel(page).locator("[data-skill-key]")).toHaveCount(1);
     await expect(
-      page.locator('[data-org-node-key="900148::34"][data-skill-match="true"]'),
+      page.locator(`[data-org-node-key="${await key("900148")}"][data-skill-match="true"]`),
     ).toBeVisible();
     await page.getByRole("button", { name: "Volver" }).click();
     await expect(page).not.toHaveURL(/\/org\/team\/900146/);
@@ -561,9 +565,9 @@ test.describe("Skills en el árbol", () => {
     const result = await nextMainSearch(page, () =>
       addSkill(page, "comunic", "Comunicación efectiva QA"),
     );
-    await page.goto(`${FRONTEND}/org/team/900155?relationId=38`);
+    await page.goto(`${FRONTEND}/org/team/900155?relationId=${await keys.relation("900155")}`);
     await expect(page.locator("section[data-orbit-requisitions]").first()).toBeVisible();
-    await expect(page.locator('[data-org-node-key="900156::39"][data-skill-match="true"]')).toBeVisible();
+    await expect(page.locator(`[data-org-node-key="${await key("900156")}"][data-skill-match="true"]`)).toBeVisible();
     await expectTotal(page, result.total);
   });
 });
