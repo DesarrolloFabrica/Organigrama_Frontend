@@ -714,18 +714,27 @@ export interface OrgChartNodeVacancyListResponse
 
 /**
  * Respuesta de GET /api/org-chart/person/:personId/cv.
- * Las URLs de Drive ya están almacenadas en el backend; el frontend NO consulta Drive.
+ * Las URLs ya están almacenadas en el backend; el frontend NO consulta Drive.
  */
 export type PersonCvResponse = {
-  /** true si la persona tiene hoja de vida activa. */
+  /** true si la persona tiene hoja de vida (person_cv activo o enlace de Planta Activa). */
   hasCv: boolean
-  /** Nombre del archivo (solo si hasCv = true). */
+  /** De dónde salió el enlace (solo si hasCv = true). */
+  source?: PersonCvSource
+  /** Nombre del archivo (solo con source = 'organigrama'). */
   fileName?: string
-  /** URL para abrir el PDF en Drive (solo si hasCv = true). */
+  /** URL para abrir la hoja de vida (solo si hasCv = true). */
   viewUrl?: string
-  /** Última sincronización en ISO 8601 (solo si hasCv = true). */
+  /** Última sincronización en ISO 8601 (solo con source = 'organigrama'). */
   lastSync?: string
 }
+
+/**
+ * Origen del enlace de hoja de vida:
+ * - 'organigrama': archivo sincronizado desde la carpeta oficial de Drive (el que procesa MC1).
+ * - 'orbit': enlace registrado en Planta Activa de Orbit (core.person.cv_url).
+ */
+export type PersonCvSource = 'organigrama' | 'orbit'
 
 // ─── Video de presentación ────────────────────────────────────────────────────
 

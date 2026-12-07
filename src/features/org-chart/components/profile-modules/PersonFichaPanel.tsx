@@ -346,6 +346,11 @@ function PersonCvAction({ personId }: { personId: string }) {
   }
 
   const viewUrl = cv.viewUrl;
+  // El enlace de Planta Activa (Orbit) no siempre apunta a Drive.
+  const openLabel =
+    cv.source === "orbit"
+      ? "Abrir hoja de vida registrada en Planta Activa"
+      : "Abrir hoja de vida en Google Drive";
 
   const handleOpen = () => {
     if (!viewUrl) return;
@@ -357,8 +362,8 @@ function PersonCvAction({ personId }: { personId: string }) {
       type="button"
       onClick={handleOpen}
       disabled={!viewUrl}
-      title="Abrir hoja de vida en Google Drive"
-      aria-label="Abrir hoja de vida en Google Drive"
+      title={openLabel}
+      aria-label={openLabel}
       className="mt-1 inline-flex items-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-3 py-2 text-[12px] font-semibold text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-500/15 hover:shadow-[0_0_16px_rgba(34,211,238,0.15)] disabled:cursor-not-allowed disabled:opacity-50"
     >
       <IconFileText className="size-4 shrink-0" />
