@@ -634,7 +634,8 @@ test.describe("Búsqueda general: términos, especialidades y dominios", () => {
     await expect(suggestions(page).locator('[data-suggestion-kind="context"]')).toHaveCount(1);
     await option.click();
     await expectTotal(page, 3);
-    await expect(contextChip(page, FRONTEND_KEY)).toContainText("Especialidad · Ingeniería de software");
+    await expect(contextChip(page, FRONTEND_KEY)).toContainText("Especialidad completa · Ingeniería de software");
+    await expect(contextChip(page, FRONTEND_KEY)).toHaveAttribute("data-skill-area", "software");
     // Un único contexto se puede abrir en el explorador.
     const link = panel(page).getByRole("link", { name: /Abrir esta consulta en el explorador/ });
     await expect(link).toBeVisible();
@@ -668,6 +669,24 @@ test.describe("Búsqueda general: términos, especialidades y dominios", () => {
     await panel(page).getByRole("button", { name: "Limpiar" }).click();
     await expect(panel(page)).toHaveCount(0);
     expect(await page.evaluate(() => sessionStorage.getItem("organigrama.skillFilter.v1"))).toBeNull();
+  });
+
+  test("colores por área: cada chip toma el de su dominio y la leyenda los explica", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await addSkill(page, "power", "Power BI QA");
+    await addSkill(page, "react", "React");
+    await expect(panel(page).locator('[data-skill-key$="|power_bi_qa"]')).toHaveAttribute("data-skill-area", "datos");
+    await expect(panel(page).locator('[data-skill-key$="|react"]')).toHaveAttribute("data-skill-area", "software");
+    await panel(page).getByRole("button", { name: "Colores por área", exact: true }).click();
+    const legend = panel(page).getByRole("list", { name: "Colores por área" });
+    await expect(legend.locator("[data-skill-area-legend]")).toHaveCount(6);
+    await expect(legend.locator('[data-skill-area-legend="datos"]')).toContainText("en uso");
+    await expect(legend.locator('[data-skill-area-legend="software"]')).toContainText("en uso");
+    await expect(legend.locator('[data-skill-area-legend="educacion"]')).not.toContainText("en uso");
+    await expect(legend).toContainText("Educación · Investigación académica");
+    await panel(page).getByRole("button", { name: "Ocultar colores por área" }).click();
+    await expect(legend).toHaveCount(0);
   });
 
   test("permisos: el término solo cuenta skills y personas del universo propio", async ({ page }) => {

@@ -107,6 +107,36 @@ Pensada para el director, que busca perfiles con palabras generales («IA», «d
 
 **Puente con el explorador.** Un único contexto sin términos se abre en el explorador como filtro avanzado. Con términos, o con más de un contexto, no se ofrece.
 
+## Identidad visual: colores por área (7-dic-2026)
+
+Pedido del usuario: que cada skill elegida no aparezca siempre en amarillo, sino con el color de su área, con un botón que explique los colores, y un panel más grande.
+
+**Áreas** (`utils/orgSkillAreas.ts`). Los 14 dominios MC1 se agrupan en 6 áreas, cada una con color y forma propios:
+
+| Área | Color | Forma | Dominios MC1 |
+|---|---|---|---|
+| Software y sistemas | `#3072d0` | cuadrado | Ingeniería de software, Sistemas y operaciones de TI |
+| Datos y analítica | `#26afb6` | triángulo | Datos y analítica |
+| Diseño y audiovisual | `#db4781` | círculo | Diseño visual, Producción audiovisual |
+| Comunicación y marketing | `#e27d36` | rombo | Comunicación institucional y periodística, Marketing digital |
+| Educación e investigación | `#279936` | hexágono | Educación, Investigación académica |
+| Gestión y organización | `#ad80dd` | pentágono | Gestión de proyectos y programas, Personas y talento, Administración y finanzas operativas, Relación con usuario/cliente, Práctica jurídica |
+| Otro dominio (no catalogado) | `#8b95a7` | guion | — |
+
+- **Por qué 6 y no 14.** Con 14 tonos en pantalla a la vez no se distinguen, ni con visión normal. La paleta se validó con el validador de la guía de visualización sobre la superficie del panel (`#0b1224`, modo oscuro, todos los pares): luminosidad, croma, contraste ≥ 3:1 y ΔE ≥ 15 con visión normal entre cualquier par.
+- **El color nunca va solo.** Con daltonismo, 6 tonos simultáneos no se pueden separar todos (verde y naranja colisionan en protanopía). Por eso cada chip escribe el dominio y lleva la forma de su área.
+- **Colores reservados.** Se evitan el ámbar (marca «◆ Coincide» del árbol e identidad del panel) y el rojo (avisos).
+- **«IA» no es un dominio MC1.** Sus skills están en varios dominios (por ejemplo, «Automatización e Integración de IA…» es de Diseño visual) y toman el color de ese dominio. El chip de un término («Todas las skills con…») es neutro, gris azulado, porque puede cruzar áreas; al desplegarlo, cada skill muestra la forma de su área.
+- Es solo una agrupación visual: no cambia qué se busca ni crea equivalencias.
+
+**Panel.**
+- Ancho 27rem (antes 22rem), texto base 13 px y etiquetas de 14 px (antes 12 y 9,5 px), con más espacio.
+- Chips a todo el ancho, con franja izquierda, borde y fondo del color de su área y la forma (`OrgSkillAreaMark`). Las especialidades o dominios elegidos como criterio llevan borde punteado y el subtítulo «Especialidad completa · Dominio» o «Dominio completo».
+- **«Colores por área»** (`OrgSkillAreaLegend`) despliega la leyenda: color, forma, nombre y dominios de cada área, con «en uso» en las de los criterios elegidos.
+- El desplegable de sugerencias usa la misma forma y color por área en skills y contextos.
+
+**Pruebas.** `utils/orgSkillAreas.spec.ts` (5): los 14 dominios en exactamente un área, áreas de los ejemplos del director, dominio desconocido neutro, colores y formas sin repetir, estilo del chip. E2E «colores por área…»: `data-skill-area` de los chips y la leyenda con «en uso». Resultado: vitest 298, E2E `localizar-persona-arbol` + `skills-arbol` 47/47.
+
 ## Estado y datos
 
 **Estado del filtro.**

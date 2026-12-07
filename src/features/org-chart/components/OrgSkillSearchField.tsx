@@ -11,6 +11,8 @@ import type {
   OrgSkillTermOption,
 } from "../types/orgSkillTree";
 import { OrgSkillTruncatedLabel } from "./OrgSkillTruncatedLabel";
+import { OrgSkillAreaMark } from "./OrgSkillAreaMark";
+import { skillAreaForDomain } from "../utils/orgSkillAreas";
 import {
   MAX_SKILL_FILTERS,
   SKILL_AUTOCOMPLETE_DEBOUNCE_MS,
@@ -543,15 +545,19 @@ function SuggestionRow({
           onMouseEnter={onHover}
           onClick={onChoose}
         >
-          <span
-            className={[
-              "mt-0.5 shrink-0 text-[10px]",
-              item.kind === "skill" ? "text-amber-200/70" : "text-cyan-200/80",
-            ].join(" ")}
-            aria-hidden
-          >
-            {item.kind === "term" ? "✱" : item.kind === "context" ? "◇" : "◆"}
-          </span>
+          {item.kind === "term" ? (
+            <span className="mt-0.5 shrink-0 text-[10px] text-slate-300" aria-hidden>
+              ✱
+            </span>
+          ) : (
+            <OrgSkillAreaMark
+              area={skillAreaForDomain(
+                item.kind === "skill" ? item.option.domain.code : item.context.domain.code,
+              )}
+              size={10}
+              className="mt-1"
+            />
+          )}
           <span className="min-w-0 flex-1">
             <OrgSkillTruncatedLabel
               className="block truncate text-sm font-medium text-slate-100"

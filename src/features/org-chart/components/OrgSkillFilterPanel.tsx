@@ -3,6 +3,9 @@ import { Link } from "react-router-dom";
 import { useOrgSkillFilter } from "../context/OrgSkillFilterContext";
 import { explorerPathFromSkillFilter } from "../utils/orgSkillExplorerBridge";
 import { OrgSkillTruncatedLabel } from "./OrgSkillTruncatedLabel";
+import { OrgSkillAreaLegend } from "./OrgSkillAreaLegend";
+import { OrgSkillAreaMark } from "./OrgSkillAreaMark";
+import { skillAreaChipStyle, skillAreaForDomain } from "../utils/orgSkillAreas";
 import {
   describeSkillWarning,
   droppedSkillKeys,
@@ -77,11 +80,19 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
   );
   // Solo si el explorador puede expresar la misma consulta (un único contexto).
   const explorerPath = explorerPathFromSkillFilter(state);
+  // Áreas de color de los criterios elegidos (la leyenda las marca «en uso»).
+  const activeAreaIds = new Set(
+    [
+      ...state.skills.map((s) => s.domain.code),
+      ...state.contexts.map((c) => c.domain.code),
+      ...(state.domain ? [state.domain.code] : []),
+    ].map((code) => skillAreaForDomain(code).id),
+  );
 
   return (
     <section
       className={[
-        "org-skill-filter-panel pointer-events-auto absolute left-3 z-[25] flex w-[min(calc(100%-1.5rem),22rem)] flex-col overflow-hidden rounded-xl border border-amber-300/20 bg-[#0b1224]/92 text-slate-200 shadow-[0_18px_48px_-18px_rgba(0,0,0,0.7)] backdrop-blur-xl sm:left-4",
+        "org-skill-filter-panel pointer-events-auto absolute left-3 z-[25] flex w-[min(calc(100%-1.5rem),27rem)] flex-col overflow-hidden rounded-xl border border-amber-300/20 bg-[#0b1224]/92 text-slate-200 shadow-[0_18px_48px_-18px_rgba(0,0,0,0.7)] backdrop-blur-xl sm:left-4",
         belowBackButton
           ? "top-[4.25rem] max-h-[calc(100%-11rem)]"
           : "top-3 max-h-[calc(100%-7.5rem)] sm:top-4",
@@ -89,21 +100,21 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
       aria-label="Filtro de skills en el árbol"
       data-skill-status={status}
     >
-      <header className="flex items-center gap-2 border-b border-white/5 px-3 py-2">
-        <span className="text-amber-200/90" aria-hidden>
+      <header className="flex items-center gap-2.5 border-b border-white/5 px-4 py-3">
+        <span className="text-sm text-amber-200/90" aria-hidden>
           ◆
         </span>
-        <h2 className="min-w-0 flex-1 truncate font-mono text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-amber-100/90">
+        <h2 className="min-w-0 flex-1 truncate font-mono text-[0.75rem] font-semibold uppercase tracking-[0.18em] text-amber-100/90">
           Skills en el árbol
         </h2>
         {isFetching ? (
-          <span className="text-[10px] text-slate-400" role="status">
+          <span className="text-[11.5px] text-slate-400" role="status">
             Actualizando…
           </span>
         ) : null}
         <button
           type="button"
-          className="rounded-md px-2 py-1 text-[11px] text-slate-300 hover:bg-white/5 hover:text-white"
+          className="rounded-md px-2.5 py-1.5 text-[13px] text-slate-300 hover:bg-white/5 hover:text-white"
           onClick={() => {
             setListOpen(false);
             dispatch({ type: "clear" });
@@ -113,7 +124,7 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
         </button>
         <button
           type="button"
-          className="rounded-md px-1.5 py-1 text-[11px] text-slate-400 hover:bg-white/5 hover:text-white"
+          className="rounded-md px-2 py-1.5 text-[13px] text-slate-400 hover:bg-white/5 hover:text-white"
           aria-expanded={!collapsed}
           aria-label={collapsed ? "Mostrar filtro de skills" : "Contraer filtro de skills"}
           onClick={() => setCollapsed((v) => !v)}
@@ -123,63 +134,76 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
       </header>
 
       {!collapsed ? (
-        <div className="min-h-0 overflow-y-auto px-3 py-2 text-xs">
-          <ul className="flex flex-wrap gap-1.5" aria-label="Criterios seleccionados">
-            {state.skills.map((s) => (
+        <div className="min-h-0 overflow-y-auto px-4 py-3 text-[13px]">
+          <ul className="flex flex-col gap-2" aria-label="Criterios seleccionados">
+            {state.skills.map((s) => {
+              const area = skillAreaForDomain(s.domain.code);
+              const isDropped = dropped.includes(s.key);
+              return (
               <li
                 key={s.key}
                 className={[
-                  "org-skill-filter-chip flex max-w-full items-start gap-1 rounded-lg border px-2 py-1",
-                  dropped.includes(s.key)
+                  "org-skill-filter-chip flex w-full items-start gap-2.5 rounded-lg border py-2 pl-3.5 pr-1.5",
+                  isDropped
                     ? "border-rose-400/30 bg-rose-950/30 line-through decoration-rose-300/60"
-                    : "border-amber-300/25 bg-amber-400/10",
+                    : "",
                 ].join(" ")}
+                style={isDropped ? undefined : skillAreaChipStyle(area)}
                 data-skill-key={s.key}
+                data-skill-area={area.id}
               >
-                <span className="min-w-0">
+                <OrgSkillAreaMark area={area} className="mt-1" />
+                <span className="min-w-0 flex-1">
                   <OrgSkillTruncatedLabel
-                    className="block truncate font-medium text-amber-50"
+                    className="block truncate text-[14px] font-medium leading-snug text-slate-50"
                     text={s.skill.label}
                   />
-                  <span className="block truncate text-[9.5px] text-slate-400">
+                  <span className="mt-0.5 block truncate text-[11.5px] text-slate-400">
                     {skillContextLabel(s)}
                   </span>
                 </span>
                 <button
                   type="button"
-                  className="shrink-0 rounded px-1 text-slate-300 hover:bg-white/10 hover:text-white"
+                  className="shrink-0 rounded px-2 py-0.5 text-base leading-none text-slate-300 hover:bg-white/10 hover:text-white"
                   aria-label={`Quitar skill ${s.skill.label}`}
                   onClick={() => dispatch({ type: "remove", key: s.key })}
                 >
                   ×
                 </button>
               </li>
-            ))}
-            {state.contexts.map((c) => (
+              );
+            })}
+            {state.contexts.map((c) => {
+              const area = skillAreaForDomain(c.domain.code);
+              return (
               <li
                 key={c.key}
-                className="flex max-w-full items-start gap-1 rounded-lg border border-cyan-300/25 bg-cyan-400/10 px-2 py-1"
+                className="flex w-full items-start gap-2.5 rounded-lg border border-dashed py-2 pl-3.5 pr-1.5"
+                style={skillAreaChipStyle(area)}
                 data-skill-context={c.key}
+                data-skill-area={area.id}
               >
-                <span className="min-w-0">
+                <OrgSkillAreaMark area={area} className="mt-1" />
+                <span className="min-w-0 flex-1">
                   <OrgSkillTruncatedLabel
-                    className="block truncate font-medium text-cyan-50"
+                    className="block truncate text-[14px] font-medium leading-snug text-slate-50"
                     text={c.specialty ? c.specialty.label : c.domain.label}
                   />
-                  <span className="block truncate text-[9.5px] text-slate-400">
-                    {c.specialty ? `Especialidad · ${c.domain.label}` : "Dominio completo"}
+                  <span className="mt-0.5 block truncate text-[11.5px] text-slate-400">
+                    {c.specialty ? `Especialidad completa · ${c.domain.label}` : "Dominio completo"}
                   </span>
                 </span>
                 <button
                   type="button"
-                  className="shrink-0 rounded px-1 text-slate-300 hover:bg-white/10 hover:text-white"
+                  className="shrink-0 rounded px-2 py-0.5 text-base leading-none text-slate-300 hover:bg-white/10 hover:text-white"
                   aria-label={`Quitar ${c.specialty ? "especialidad" : "dominio"} ${skillContextRefLabel(c)}`}
                   onClick={() => dispatch({ type: "removeContext", key: c.key })}
                 >
                   ×
                 </button>
               </li>
-            ))}
+              );
+            })}
             {state.terms.map((t) => {
               const key = skillTermKey(t.text);
               const resolved = resolvedTerms.get(key);
@@ -187,20 +211,23 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
               return (
                 <li
                   key={key}
-                  className="flex max-w-full flex-col rounded-lg border border-cyan-300/25 bg-cyan-400/10 px-2 py-1"
+                  className="flex w-full flex-col rounded-lg border border-slate-400/30 bg-slate-400/10 py-2 pl-3.5 pr-1.5 shadow-[inset_3px_0_0_rgba(148,163,184,0.7)]"
                   data-skill-term={t.text}
                 >
-                  <span className="flex items-start gap-1">
+                  <span className="flex items-start gap-2.5">
+                    <span className="mt-0.5 shrink-0 text-[12px] text-slate-300" aria-hidden>
+                      ✱
+                    </span>
                     <button
                       type="button"
-                      className="min-w-0 text-left"
+                      className="min-w-0 flex-1 text-left"
                       aria-expanded={expanded}
                       aria-label={`Ver las skills que cubre «${t.text}»`}
                       disabled={!resolved?.skillCount}
                       onClick={() => setOpenTerm(expanded ? null : key)}
                     >
-                      <span className="block truncate font-medium text-cyan-50">«{t.text}»</span>
-                      <span className="block truncate text-[9.5px] text-slate-400">
+                      <span className="block truncate text-[14px] font-medium leading-snug text-slate-50">«{t.text}»</span>
+                      <span className="mt-0.5 block truncate text-[11.5px] text-slate-400">
                         {resolved
                           ? `Cualquiera de ${formatSkillCount(resolved.skillCount)}${resolved.skillCount ? (expanded ? " ▴" : " ▾") : ""}`
                           : "Todas las skills que coinciden"}
@@ -208,7 +235,7 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                     </button>
                     <button
                       type="button"
-                      className="shrink-0 rounded px-1 text-slate-300 hover:bg-white/10 hover:text-white"
+                      className="shrink-0 rounded px-2 py-0.5 text-base leading-none text-slate-300 hover:bg-white/10 hover:text-white"
                       aria-label={`Quitar término ${t.text}`}
                       onClick={() => dispatch({ type: "removeTerm", text: t.text })}
                     >
@@ -216,11 +243,18 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                     </button>
                   </span>
                   {expanded && resolved ? (
-                    <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto border-t border-white/5 pt-1 text-[10px] text-slate-300">
+                    <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto border-t border-white/5 pt-2 text-[12px] text-slate-300">
                       {resolved.skills.map((s) => (
-                        <li key={s.key} className="truncate" title={`${s.skill.label} · ${skillContextLabel(s)}`}>
-                          {s.skill.label}
-                          <span className="text-slate-500"> · {s.specialty.label}</span>
+                        <li
+                          key={s.key}
+                          className="flex items-center gap-2"
+                          title={`${s.skill.label} · ${skillContextLabel(s)}`}
+                        >
+                          <OrgSkillAreaMark area={skillAreaForDomain(s.domain.code)} size={10} />
+                          <span className="min-w-0 truncate">
+                            {s.skill.label}
+                            <span className="text-slate-500"> · {s.specialty.label}</span>
+                          </span>
                         </li>
                       ))}
                       {resolved.skillCount > resolved.skills.length ? (
@@ -234,14 +268,18 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
               );
             })}
             {state.domain ? (
-              <li className="flex items-center gap-1 rounded-lg border border-cyan-300/20 bg-cyan-400/10 px-2 py-1">
-                <span className="truncate">
+              <li
+                className="flex w-full items-center gap-2.5 rounded-lg border py-2 pl-3.5 pr-1.5"
+                style={skillAreaChipStyle(skillAreaForDomain(state.domain.code))}
+              >
+                <OrgSkillAreaMark area={skillAreaForDomain(state.domain.code)} />
+                <span className="min-w-0 flex-1 truncate text-slate-100">
                   Dominio: {state.domain.label}
                   {state.specialty ? ` · ${state.specialty.label}` : ""}
                 </span>
                 <button
                   type="button"
-                  className="shrink-0 rounded px-1 text-slate-300 hover:bg-white/10 hover:text-white"
+                  className="shrink-0 rounded px-2 py-0.5 text-base leading-none text-slate-300 hover:bg-white/10 hover:text-white"
                   aria-label="Quitar filtro de dominio y especialidad"
                   onClick={() => dispatch({ type: "setDomain", domain: null })}
                 >
@@ -251,13 +289,13 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
             ) : null}
           </ul>
           {criteriaCount > 1 ? (
-            <p className="mt-1.5 text-[10px] text-slate-400">
+            <p className="mt-2.5 text-[12px] text-slate-400">
               Se muestran personas que cumplen todos los criterios a la vez.
             </p>
           ) : null}
 
           {data?.warnings.length ? (
-            <ul className="mt-2 space-y-1 text-[10.5px] text-rose-200/90" role="alert">
+            <ul className="mt-2.5 space-y-1 text-[12px] text-rose-200/90" role="alert">
               {data.warnings.map((w) => (
                 <li key={`${w.code}:${w.value}`}>{describeSkillWarning(w, labels)}</li>
               ))}
@@ -265,23 +303,23 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
           ) : null}
 
           {status === "loading" ? (
-            <p className="mt-3 text-slate-400" role="status">
+            <p className="mt-4 text-slate-400" role="status">
               Buscando coincidencias…
             </p>
           ) : null}
 
           {status === "forbidden" ? (
-            <p className="mt-3 text-rose-200/90" role="alert">
+            <p className="mt-4 text-rose-200/90" role="alert">
               No tienes permiso para consultar competencias en esta versión del organigrama.
             </p>
           ) : null}
 
           {status === "error" ? (
-            <div className="mt-3" role="alert">
+            <div className="mt-4" role="alert">
               <p className="text-rose-200/90">No se pudo consultar las coincidencias.</p>
               <button
                 type="button"
-                className="mt-1.5 rounded-full border border-white/15 px-3 py-1 text-[11px] hover:bg-white/10"
+                className="mt-2 rounded-full border border-white/15 px-3.5 py-1.5 text-[12.5px] hover:bg-white/10"
                 onClick={retry}
               >
                 Reintentar
@@ -290,13 +328,13 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
           ) : null}
 
           {status === "ready" && data ? (
-            <div className="mt-3" data-skill-total={total}>
+            <div className="mt-4 border-t border-white/5 pt-4" data-skill-total={total}>
               {data.active && total > 0 ? (
                 <>
-                  <p className="text-sm font-semibold text-slate-50" role="status">
+                  <p className="text-lg font-semibold leading-tight text-slate-50" role="status">
                     {formatPeopleCount(total)} con coincidencia
                   </p>
-                  <p className="mt-0.5 text-[10.5px] text-slate-400">
+                  <p className="mt-1 text-[12.5px] leading-snug text-slate-400">
                     {data.locatedTotal} en el árbol
                     {data.unlocatedTotal > 0
                       ? ` · ${data.unlocatedTotal} sin posición vigente`
@@ -306,14 +344,14 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                 </>
               ) : data.active ? (
                 <div role="status">
-                  <p className="font-semibold text-slate-100">Sin coincidencias</p>
-                  <p className="mt-0.5 text-[10.5px] text-slate-400">
+                  <p className="text-base font-semibold text-slate-100">Sin coincidencias</p>
+                  <p className="mt-1 text-[12.5px] text-slate-400">
                     Ningún perfil publicado cumple todos los criterios.
                   </p>
                   {criteriaCount > 1 && lastCriterion ? (
                     <button
                       type="button"
-                      className="mt-1.5 rounded-full border border-white/15 px-3 py-1 text-[11px] hover:bg-white/10"
+                      className="mt-2 rounded-full border border-white/15 px-3.5 py-1.5 text-[12.5px] hover:bg-white/10"
                       onClick={lastCriterion.remove}
                     >
                       Quitar «{lastCriterion.label}»
@@ -321,7 +359,7 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                   ) : null}
                 </div>
               ) : null}
-              <p className="mt-2 text-[10px] leading-snug text-slate-500">
+              <p className="mt-3 text-[11.5px] leading-relaxed text-slate-500">
                 Se evaluaron {data.authorizedUniverseTotal} perfiles MC1 publicados
                 dentro de tu alcance. Quien no tiene perfil publicado no aparece,
                 lo que no significa que carezca de la skill. Los docentes aún no
@@ -330,16 +368,18 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
               {explorerPath ? (
                 <Link
                   to={explorerPath}
-                  className="mt-1 inline-block text-[10.5px] text-cyan-200/85 underline-offset-2 hover:text-cyan-100 hover:underline"
+                  className="mt-2 inline-block text-[12.5px] text-sky-200/85 underline-offset-2 hover:text-sky-100 hover:underline"
                 >
                   Abrir esta consulta en el explorador →
                 </Link>
               ) : null}
 
+              <OrgSkillAreaLegend activeAreaIds={activeAreaIds} />
+
               {total > 0 ? (
                 <button
                   type="button"
-                  className="mt-2 w-full rounded-md border border-amber-300/25 bg-amber-400/10 py-1.5 text-[11px] font-medium text-amber-50 hover:bg-amber-400/15"
+                  className="mt-3 w-full rounded-lg border border-amber-300/25 bg-amber-400/10 py-2.5 text-[13px] font-medium text-amber-50 hover:bg-amber-400/15"
                   aria-expanded={listOpen}
                   onClick={() => setListOpen((v) => !v)}
                 >
@@ -348,7 +388,7 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
               ) : null}
 
               {listOpen && total > 0 ? (
-                <div className="mt-2" aria-label="Personas con coincidencia">
+                <div className="mt-3" aria-label="Personas con coincidencia">
                   {groups.map((group) => {
                     const count = data.coordinations.find(
                       (c) =>
@@ -357,8 +397,8 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                         c.headPersonId === group.ref.headPersonId,
                     )?.count;
                     return (
-                      <section key={group.key} className="mb-2" data-skill-group={group.label}>
-                        <h3 className="flex items-baseline gap-1.5 border-b border-white/5 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                      <section key={group.key} className="mb-3" data-skill-group={group.label}>
+                        <h3 className="flex items-baseline gap-1.5 border-b border-white/5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                           <span className="truncate">
                             {group.label}
                             {group.headName ? ` · ${group.headName}` : ""}
@@ -374,19 +414,19 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                             <li key={person.personId}>
                               <button
                                 type="button"
-                                className="flex w-full items-start gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-white/5"
+                                className="flex w-full items-start gap-2 rounded-md px-2 py-2 text-left hover:bg-white/5"
                                 aria-label={`Ubicar a ${person.displayName} en el árbol`}
                                 onClick={() => onLocatePerson(person.personId)}
                               >
                                 <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-[12px] font-medium text-slate-100">
+                                  <span className="block truncate text-[14px] font-medium text-slate-100">
                                     {person.displayName}
                                   </span>
                                   {person.matchedTerms?.map((m) =>
                                     m.skills.length ? (
                                       <span
                                         key={m.text}
-                                        className="block truncate text-[10px] text-cyan-200/70"
+                                        className="mt-0.5 block truncate text-[11.5px] text-slate-300"
                                         title={m.skills.map((s) => s.label).join(" · ")}
                                       >
                                         «{m.text}»: {m.skills[0]!.label}
@@ -394,7 +434,7 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                                       </span>
                                     ) : null,
                                   )}
-                                  <span className="block truncate text-[10px] text-slate-400">
+                                  <span className="mt-0.5 block truncate text-[11.5px] text-slate-400">
                                     {person.jobTitle ?? "Sin cargo registrado"}
                                     {person.locations.length > 1
                                       ? ` · ${person.locations.length} posiciones`
@@ -403,7 +443,7 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                                         : ""}
                                   </span>
                                 </span>
-                                <span className="shrink-0 pt-0.5 text-[10px] text-amber-200/80" aria-hidden>
+                                <span className="shrink-0 pt-0.5 text-[11.5px] text-amber-200/80" aria-hidden>
                                   {person.locations.length > 0 ? "Ubicar" : "Ficha"}
                                 </span>
                               </button>
@@ -415,12 +455,12 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                   })}
                   {data.pagination.totalPages > 1 ? (
                     <nav
-                      className="mt-1 flex items-center justify-between gap-2 text-[11px]"
+                      className="mt-2 flex items-center justify-between gap-2 text-[12.5px]"
                       aria-label="Páginas de la lista de skills"
                     >
                       <button
                         type="button"
-                        className="rounded-md border border-white/10 px-2 py-1 disabled:opacity-40"
+                        className="rounded-md border border-white/10 px-2.5 py-1.5 disabled:opacity-40"
                         disabled={page <= 1 || isFetching}
                         onClick={() => setPage(page - 1)}
                       >
@@ -431,7 +471,7 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                       </span>
                       <button
                         type="button"
-                        className="rounded-md border border-white/10 px-2 py-1 disabled:opacity-40"
+                        className="rounded-md border border-white/10 px-2.5 py-1.5 disabled:opacity-40"
                         disabled={page >= data.pagination.totalPages || isFetching}
                         onClick={() => setPage(page + 1)}
                       >
