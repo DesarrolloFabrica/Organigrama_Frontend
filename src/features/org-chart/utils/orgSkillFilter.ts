@@ -6,6 +6,8 @@
  */
 import type {
   OrgSkillCatalogParams,
+  OrgSkillContextRef,
+  OrgSkillMatch,
   OrgSkillCoordinationRef,
   OrgSkillLabel,
   OrgSkillRef,
@@ -16,7 +18,10 @@ import type {
 } from "../types/orgSkillTree";
 
 export const ORG_SKILL_FILTER_STORAGE_KEY = "organigrama.skillFilter.v1";
-/** Mismo tope que el backend (`MAX_TREE_SKILLS`). */
+/**
+ * Tope de criterios a la vez (skills + especialidades/dominios + términos).
+ * Mismo valor que el backend (`MAX_TREE_SKILLS` y `MAX_TREE_CRITERIA`).
+ */
 export const MAX_SKILL_FILTERS = 12;
 /** El explorador admite como máximo 50 por página; la lista usa ese tope. */
 export const SKILL_TREE_PAGE_SIZE = 50;
@@ -26,21 +31,58 @@ export const SKILL_AUTOCOMPLETE_MIN_CHARS = 2;
 
 export type OrgSkillSpecialtyFilter = OrgSkillLabel & { domainCode: string };
 
+/** «Buscar el texto en todas las skills»: cualquiera de sus skills. */
+export type OrgSkillTermCriterion = { text: string };
+
 export type OrgSkillFilterState = {
+  /** Skills exactas. */
   skills: OrgSkillRef[];
+  /** Tener ese dominio o esa especialidad. */
+  contexts: OrgSkillContextRef[];
+  /** Tener cualquiera de las skills que el buscador encuentra para el texto. */
+  terms: OrgSkillTermCriterion[];
+  /** Filtro avanzado («Filtros»). */
   domain: OrgSkillLabel | null;
   specialty: OrgSkillSpecialtyFilter | null;
 };
 
 export const EMPTY_SKILL_FILTER: OrgSkillFilterState = {
   skills: [],
+  contexts: [],
+  terms: [],
   domain: null,
   specialty: null,
 };
 
+/** Criterios elegidos en el buscador (sin contar el filtro avanzado). */
+export function skillCriteriaCount(state: OrgSkillFilterState): number {
+  return state.skills.length + state.contexts.length + state.terms.length;
+}
+
+/** Igualdad de términos sin tildes, mayúsculas ni espacios repetidos. */
+export function skillTermKey(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** «Especialidad · Dominio», o solo el dominio. */
+export function skillContextRefLabel(ref: OrgSkillContextRef): string {
+  return ref.specialty
+    ? `${ref.specialty.label} · ${ref.domain.label}`
+    : ref.domain.label;
+}
+
 export type OrgSkillFilterAction =
   | { type: "add"; skill: OrgSkillRef }
   | { type: "remove"; key: string }
+  | { type: "addContext"; context: OrgSkillContextRef }
+  | { type: "removeContext"; key: string }
+  | { type: "addTerm"; text: string }
+  | { type: "removeTerm"; text: string }
   | { type: "clear" }
   | { type: "setDomain"; domain: OrgSkillLabel | null }
   | { type: "setSpecialty"; specialty: OrgSkillSpecialtyFilter | null }
@@ -54,7 +96,7 @@ export function skillFilterReducer(
   switch (action.type) {
     case "add":
       if (
-        state.skills.length >= MAX_SKILL_FILTERS ||
+        skillCriteriaCount(state) >= MAX_SKILL_FILTERS ||
         state.skills.some((s) => s.key === action.skill.key)
       ) {
         return state;
@@ -63,6 +105,37 @@ export function skillFilterReducer(
     case "remove": {
       const skills = state.skills.filter((s) => s.key !== action.key);
       return skills.length === state.skills.length ? state : { ...state, skills };
+    }
+    case "addContext":
+      if (
+        skillCriteriaCount(state) >= MAX_SKILL_FILTERS ||
+        state.contexts.some((c) => c.key === action.context.key)
+      ) {
+        return state;
+      }
+      return { ...state, contexts: [...state.contexts, action.context] };
+    case "removeContext": {
+      const contexts = state.contexts.filter((c) => c.key !== action.key);
+      return contexts.length === state.contexts.length
+        ? state
+        : { ...state, contexts };
+    }
+    case "addTerm": {
+      const text = action.text.trim().replace(/\s+/g, " ");
+      const key = skillTermKey(text);
+      if (
+        key.length < SKILL_AUTOCOMPLETE_MIN_CHARS ||
+        skillCriteriaCount(state) >= MAX_SKILL_FILTERS ||
+        state.terms.some((t) => skillTermKey(t.text) === key)
+      ) {
+        return state;
+      }
+      return { ...state, terms: [...state.terms, { text }] };
+    }
+    case "removeTerm": {
+      const key = skillTermKey(action.text);
+      const terms = state.terms.filter((t) => skillTermKey(t.text) !== key);
+      return terms.length === state.terms.length ? state : { ...state, terms };
     }
     case "clear":
       return isSkillFilterActive(state) ? EMPTY_SKILL_FILTER : state;
@@ -87,28 +160,42 @@ export function skillFilterReducer(
   }
 }
 
-/** Sin duplicados, con el tope de skills y la especialidad dentro de su dominio. */
+/**
+ * Sin duplicados, con el tope común de criterios (primero skills, después
+ * contextos y términos) y la especialidad dentro de su dominio.
+ */
 function normalizeSkillFilter(input: OrgSkillFilterState): OrgSkillFilterState {
   const seen = new Set<string>();
-  const skills = input.skills
+  const skills = (input.skills ?? [])
     .filter((s) => (seen.has(s.key) ? false : (seen.add(s.key), true)))
     .slice(0, MAX_SKILL_FILTERS);
+  const contexts = (input.contexts ?? [])
+    .filter((c) => (seen.has(`ctx:${c.key}`) ? false : (seen.add(`ctx:${c.key}`), true)))
+    .slice(0, MAX_SKILL_FILTERS - skills.length);
+  const terms = (input.terms ?? [])
+    .filter((t) => {
+      const key = `term:${skillTermKey(t.text)}`;
+      return seen.has(key) ? false : (seen.add(key), true);
+    })
+    .slice(0, MAX_SKILL_FILTERS - skills.length - contexts.length);
   const domain = input.domain ?? null;
   const specialty =
     domain && input.specialty && input.specialty.domainCode === domain.code
       ? input.specialty
       : null;
-  return { skills, domain, specialty };
+  return { skills, contexts, terms, domain, specialty };
 }
 
-/** Hay criterios de competencias: skills o filtro de dominio. */
+/** Hay criterios de competencias: skills, contextos, términos o dominio. */
 export function isSkillFilterActive(state: OrgSkillFilterState): boolean {
-  return state.skills.length > 0 || state.domain !== null;
+  return skillCriteriaCount(state) > 0 || state.domain !== null;
 }
 
 export function skillFilterSignature(state: OrgSkillFilterState): string {
   return [
     state.skills.map((s) => s.key).join(","),
+    state.contexts.map((c) => c.key).join(","),
+    state.terms.map((t) => skillTermKey(t.text)).join("\u0001"),
     state.domain?.code ?? "",
     state.specialty?.code ?? "",
   ].join("#");
@@ -122,6 +209,31 @@ function isLabel(value: unknown): value is OrgSkillLabel {
     typeof v.code === "string" &&
     v.code.length > 0 &&
     typeof v.label === "string"
+  );
+}
+
+function isContextRef(value: unknown): value is OrgSkillContextRef {
+  const v = value as OrgSkillContextRef | null;
+  return (
+    v != null &&
+    typeof v === "object" &&
+    typeof v.key === "string" &&
+    v.key.length > 0 &&
+    isLabel(v.domain) &&
+    (v.specialty === null || isLabel(v.specialty)) &&
+    v.key ===
+      (v.specialty ? `${v.domain.code}|${v.specialty.code}` : v.domain.code)
+  );
+}
+
+function isTermCriterion(value: unknown): value is OrgSkillTermCriterion {
+  const v = value as OrgSkillTermCriterion | null;
+  return (
+    v != null &&
+    typeof v === "object" &&
+    typeof v.text === "string" &&
+    skillTermKey(v.text).length >= SKILL_AUTOCOMPLETE_MIN_CHARS &&
+    v.text.length <= 120
   );
 }
 
@@ -144,11 +256,17 @@ export function parseStoredSkillFilter(raw: string | null): OrgSkillFilterState 
   try {
     const parsed = JSON.parse(raw) as Partial<OrgSkillFilterState>;
     const skills = Array.isArray(parsed.skills)
-      ? parsed.skills.filter(isSkillRef).slice(0, MAX_SKILL_FILTERS)
+      ? parsed.skills.filter(isSkillRef)
       : [];
-    const unique = skills.filter(
-      (s, i) => skills.findIndex((o) => o.key === s.key) === i,
-    );
+    // Lo guardado por la versión anterior no trae contextos ni términos.
+    const contexts = Array.isArray(parsed.contexts)
+      ? parsed.contexts.filter(isContextRef)
+      : [];
+    const terms = Array.isArray(parsed.terms)
+      ? parsed.terms
+          .filter(isTermCriterion)
+          .map((t) => ({ text: t.text.trim() }))
+      : [];
     const domain = isLabel(parsed.domain) ? parsed.domain : null;
     const specialty =
       domain &&
@@ -158,7 +276,7 @@ export function parseStoredSkillFilter(raw: string | null): OrgSkillFilterState 
       (parsed.specialty as OrgSkillSpecialtyFilter).domainCode === domain.code
         ? (parsed.specialty as OrgSkillSpecialtyFilter)
         : null;
-    return { skills: unique, domain, specialty };
+    return normalizeSkillFilter({ skills, contexts, terms, domain, specialty });
   } catch {
     return EMPTY_SKILL_FILTER;
   }
@@ -167,6 +285,8 @@ export function parseStoredSkillFilter(raw: string | null): OrgSkillFilterState 
 export function serializeSkillFilter(state: OrgSkillFilterState): string {
   return JSON.stringify({
     skills: state.skills,
+    contexts: state.contexts,
+    terms: state.terms,
     domain: state.domain,
     specialty: state.specialty,
   });
@@ -177,6 +297,8 @@ export function buildSkillTreeSearchPath(
 ): string {
   const query = new URLSearchParams();
   for (const key of params.skillKeys) query.append("skills", key);
+  for (const key of params.contexts ?? []) query.append("contexts", key);
+  for (const text of params.terms ?? []) query.append("terms", text);
   if (params.domainCode) query.set("domain", params.domainCode);
   if (params.domainCode && params.specialtyCode) {
     query.set("specialty", params.specialtyCode);
@@ -204,9 +326,14 @@ export function buildSkillCatalogPath(params: OrgSkillCatalogParams): string {
 
 export function skillTreeParamsFromState(
   state: OrgSkillFilterState,
-): Pick<OrgSkillTreeSearchParams, "skillKeys" | "domainCode" | "specialtyCode"> {
+): Pick<
+  OrgSkillTreeSearchParams,
+  "skillKeys" | "contexts" | "terms" | "domainCode" | "specialtyCode"
+> {
   return {
     skillKeys: state.skills.map((s) => s.key),
+    contexts: state.contexts.map((c) => c.key),
+    terms: state.terms.map((t) => t.text),
     domainCode: state.domain?.code ?? null,
     specialtyCode: state.domain ? (state.specialty?.code ?? null) : null,
   };
@@ -288,6 +415,31 @@ export function groupSkillTreePeople(
   return groups;
 }
 
+/**
+ * Por qué coincidió una sugerencia, en palabras; `null` si es obvio (lo
+ * escrito aparece en el nombre de la skill).
+ */
+export function describeSkillMatch(
+  match: readonly OrgSkillMatch[] | undefined,
+): string | null {
+  if (!match?.length) return null;
+  const parts: string[] = [];
+  const add = (text: string) => {
+    if (!parts.includes(text)) parts.push(text);
+  };
+  for (const m of match) {
+    if (m.via) add(`por «${m.via}»`);
+    else if (m.field === "specialty") add("por su especialidad");
+    else if (m.field === "domain") add("por su dominio");
+    else if (m.field === "skillCode") add("por su código");
+  }
+  return parts.length ? parts.slice(0, 2).join(" · ") : null;
+}
+
+export function formatSkillCount(count: number): string {
+  return count === 1 ? "1 skill" : `${count.toLocaleString("es-CO")} skills`;
+}
+
 export function formatPeopleCount(count: number): string {
   return count === 1 ? "1 persona" : `${count.toLocaleString("es-CO")} personas`;
 }
@@ -304,7 +456,12 @@ export function describeSkillWarning(
     case "SKILL_KEY_INVALID":
       return `«${name}» no es una skill válida del catálogo.`;
     case "TOO_MANY_SKILLS":
-      return `Se ignoró «${name}»: el máximo es ${MAX_SKILL_FILTERS} skills.`;
+    case "TOO_MANY_CRITERIA":
+      return `Se ignoró «${name}»: el máximo es ${MAX_SKILL_FILTERS} criterios.`;
+    case "TERM_EMPTY":
+      return `«${name}» no coincide con ninguna skill publicada en tu alcance.`;
+    case "CONTEXT_INVALID":
+      return `«${name}» no es un dominio ni una especialidad del catálogo.`;
     case "DOMAIN_INVALID":
     case "SPECIALTY_INVALID":
     case "SPECIALTY_OUTSIDE_DOMAIN":

@@ -54,9 +54,12 @@ function placeholderWhileSame(
   };
 }
 
-/** Clave de búsqueda: [.., versión, ámbito, skills, dominio, especialidad, q, página, tamaño]. */
-const KEY_UNTIL_SPECIALTY = 7;
-const KEY_UNTIL_Q = 8;
+/**
+ * Clave de búsqueda: [.., versión, ámbito, skills, contextos, términos,
+ * dominio, especialidad, q, página, tamaño].
+ */
+const KEY_UNTIL_SPECIALTY = 9;
+const KEY_UNTIL_Q = 10;
 
 /**
  * Coincidencias del árbol + página de la lista. Cambiar de página conserva la
@@ -72,6 +75,8 @@ export function useOrgSkillTreeSearchQuery(
   const params = skillTreeParamsFromState(state);
   const queryKey = orgQueryKeys.skillTreeSearch(
     params.skillKeys,
+    params.contexts,
+    params.terms,
     params.domainCode,
     params.specialtyCode,
     null,
@@ -136,6 +141,8 @@ export function useOrgSkillNameSearchQuery(
   const trimmed = q.trim();
   const queryKey = orgQueryKeys.skillTreeSearch(
     params.skillKeys,
+    params.contexts,
+    params.terms,
     params.domainCode,
     params.specialtyCode,
     trimmed,

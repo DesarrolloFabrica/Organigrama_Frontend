@@ -8,11 +8,19 @@
  * sin skills, aplica la misma regla del explorador. Fuera de esos casos (skills
  * de varios contextos, o un filtro avanzado que no coincide con su contexto)
  * el explorador no puede expresar la consulta y no se ofrece el enlace.
+ *
+ * Criterios del buscador (7-dic-2026): un único contexto (dominio o
+ * especialidad) equivale al filtro avanzado del explorador; los términos y
+ * varios contextos no tienen equivalente y no se ofrece el enlace.
  */
 import type { OrgSkillLabel, OrgSkillRef } from "../types/orgSkillTree";
 import type { CompetencyPeopleSearchQuery } from "../../competency-explorer/types/competencyPeopleSearch.types";
 import { writeCompetencyPeopleQuery } from "../../competency-explorer/utils/competencyPeopleSearchState";
-import { MAX_SKILL_FILTERS, type OrgSkillFilterState } from "./orgSkillFilter";
+import {
+  EMPTY_SKILL_FILTER,
+  MAX_SKILL_FILTERS,
+  type OrgSkillFilterState,
+} from "./orgSkillFilter";
 
 export const COMPETENCY_EXPLORER_PATH = "/org/competency-explorer";
 
@@ -58,10 +66,10 @@ export function skillFilterFromExplorerCriteria(
         skill: { code: skill.code, label: skill.label },
       });
     }
-    return { skills: refs, domain: null, specialty: null };
+    return { ...EMPTY_SKILL_FILTER, skills: refs };
   }
   return {
-    skills: [],
+    ...EMPTY_SKILL_FILTER,
     domain: { code: domain.code, label: domain.label },
     specialty: specialty
       ? { code: specialty.code, label: specialty.label, domainCode: domain.code }
@@ -75,8 +83,23 @@ export function skillFilterFromExplorerCriteria(
  * del contexto de las skills).
  */
 export function explorerQueryFromSkillFilter(
-  state: OrgSkillFilterState,
+  input: OrgSkillFilterState,
 ): CompetencyPeopleSearchQuery | null {
+  if (input.terms.length > 0 || input.contexts.length > 1) return null;
+  const context = input.contexts[0];
+  // Un contexto elegido en el buscador hace de filtro avanzado; no se combina
+  // con el filtro avanzado propiamente dicho.
+  if (context && input.domain) return null;
+  const state: OrgSkillFilterState = context
+    ? {
+        ...input,
+        contexts: [],
+        domain: context.domain,
+        specialty: context.specialty
+          ? { ...context.specialty, domainCode: context.domain.code }
+          : null,
+      }
+    : input;
   if (state.skills.length === 0) {
     if (!state.domain) return null;
     return {

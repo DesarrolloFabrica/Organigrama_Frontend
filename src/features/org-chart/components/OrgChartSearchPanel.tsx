@@ -9,6 +9,7 @@ import { OrgMapVacancyGlyph } from "./OrgMapVacancyGlyph";
 import { useOrgSkillFilter } from "../context/OrgSkillFilterContext";
 import { useOrgSkillNameSearchQuery } from "../hooks/useOrgSkillTreeQueries";
 import { OrgSkillNameResults } from "./OrgSkillNameResults";
+import { EMPTY_SKILL_FILTER } from "../utils/orgSkillFilter";
 
 const SEARCH_DEBOUNCE_MS = 280;
 
@@ -50,7 +51,7 @@ export function OrgChartSearchPanel({
   const skillFilter = useOrgSkillFilter();
   const skillMode = Boolean(skillFilter?.active);
   const skillSearch = useOrgSkillNameSearchQuery(
-    skillFilter?.state ?? { skills: [], domain: null, specialty: null },
+    skillFilter?.state ?? EMPTY_SKILL_FILTER,
     debouncedQuery,
     skillMode,
   );

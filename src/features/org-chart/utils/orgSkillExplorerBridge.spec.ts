@@ -53,6 +53,7 @@ describe("explorador → árbol", () => {
       ],
     });
     expect(result).toEqual({
+      ...EMPTY_SKILL_FILTER,
       skills: [ref("react", FRONTEND, SOFTWARE, "React"), ref("typescript", FRONTEND, SOFTWARE, "TypeScript")],
       domain: null,
       specialty: null,
@@ -63,11 +64,11 @@ describe("explorador → árbol", () => {
   it("sin skills usa el filtro avanzado: dominio, o dominio + especialidad", () => {
     expect(
       skillFilterFromExplorerCriteria({ domain: SOFTWARE, specialty: null, skills: [] }),
-    ).toEqual({ skills: [], domain: SOFTWARE, specialty: null });
+    ).toEqual({ ...EMPTY_SKILL_FILTER, domain: SOFTWARE, specialty: null });
     expect(
       skillFilterFromExplorerCriteria({ domain: SOFTWARE, specialty: FRONTEND, skills: [] }),
     ).toEqual({
-      skills: [],
+      ...EMPTY_SKILL_FILTER,
       domain: SOFTWARE,
       specialty: { ...FRONTEND, domainCode: SOFTWARE.code },
     });
@@ -208,6 +209,7 @@ describe("reducer: replace", () => {
     const next = skillFilterReducer(EMPTY_SKILL_FILTER, {
       type: "replace",
       state: {
+        ...EMPTY_SKILL_FILTER,
         skills: [ref("s0"), ...many],
         domain: PROJECTS,
         specialty: { ...FRONTEND, domainCode: SOFTWARE.code },
@@ -236,6 +238,42 @@ describe("petición de ubicar a una persona al llegar al mapa", () => {
     expect(readOrgLocatePersonRequest({ orgLocatePerson: { personId: "  " } })).toBeNull();
     expect(
       readOrgLocatePersonRequest({ orgLocatePerson: { personId: "x".repeat(65) } }),
+    ).toBeNull();
+  });
+});
+
+describe("árbol → explorador con especialidades, dominios y términos", () => {
+  const FE_CONTEXT = { key: `${SOFTWARE.code}|${FRONTEND.code}`, domain: SOFTWARE, specialty: FRONTEND };
+  const PROJECTS_CONTEXT = { key: PROJECTS.code, domain: PROJECTS, specialty: null };
+
+  it("un único contexto equivale al filtro avanzado del explorador", () => {
+    expect(explorerQueryFromSkillFilter(state({ contexts: [FE_CONTEXT] }))).toEqual({
+      domainCode: SOFTWARE.code,
+      specialtyCode: FRONTEND.code,
+      skillCodes: [],
+    });
+    expect(
+      explorerQueryFromSkillFilter(state({ contexts: [FE_CONTEXT], skills: [ref("react")] })),
+    ).toEqual({
+      domainCode: SOFTWARE.code,
+      specialtyCode: FRONTEND.code,
+      skillCodes: ["react"],
+    });
+  });
+
+  it("términos, varios contextos o contexto + filtro avanzado: sin enlace", () => {
+    expect(explorerQueryFromSkillFilter(state({ terms: [{ text: "IA" }] }))).toBeNull();
+    expect(
+      explorerQueryFromSkillFilter(state({ contexts: [FE_CONTEXT, PROJECTS_CONTEXT] })),
+    ).toBeNull();
+    expect(
+      explorerQueryFromSkillFilter(state({ contexts: [FE_CONTEXT], domain: SOFTWARE })),
+    ).toBeNull();
+    // Una skill de otro contexto que el elegido no se puede expresar.
+    expect(
+      explorerQueryFromSkillFilter(
+        state({ contexts: [PROJECTS_CONTEXT], skills: [ref("react")] }),
+      ),
     ).toBeNull();
   });
 });

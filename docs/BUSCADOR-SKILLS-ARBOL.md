@@ -88,6 +88,25 @@ Detalle en el backend: `docs/BUSCADOR-SKILLS-EXPEDIENTE.md` §11 y `docs/CONTINU
      - Con un único contexto, el árbol y el explorador devuelven las mismas personas, como se verificó con datos reales en la fase 4.
      - Cada usuario conserva su universo autorizado: la E2E con un coordinador lo comprueba.
 
+## Búsqueda general: términos, especialidades y dominios (7-dic-2026)
+
+Pensada para el director, que busca perfiles con palabras generales («IA», «desarrollo», «diseño ux/ui», «educación»). Las reglas y el contrato están en el backend (`docs/BUSCADOR-SKILLS-ARBOL.md` §3 y §4, reglas 4b–4d).
+
+**Desplegable** (`OrgSkillSearchField.tsx`, lista «Sugerencias de skills»), en tres secciones:
+1. **«Buscar en todas las skills»** (✱): «Todas las skills con «texto»», con cuántas skills cubre y cuántas personas. Solo aparece si el texto coincide con 2 o más skills. Va primero, así que **Enter** lo elige.
+2. **«Especialidades y dominios»** (◇): hasta 5, con su número de personas.
+3. **«Skills»** (◆): como antes. Si la coincidencia no es obvia, una línea explica el motivo: «por «inteligencia artificial»», «por su especialidad», «por su dominio» o «por su código» (`describeSkillMatch`).
+
+**Panel.**
+- Chips de contexto (`data-skill-context`) y de término (`data-skill-term`). El chip de término se despliega con las skills que cubre (hasta 30 y «y N más»).
+- Con más de un criterio: «Se muestran personas que cumplen todos los criterios a la vez.»
+- En la lista, cada persona indica qué skill del término tiene (««documentacion»: Documentación técnica QA»; con varias, «y N más»).
+- Nota: «Los docentes aún no tienen perfil de competencias.»
+
+**Estado.** `OrgSkillFilterState` suma `contexts[]` y `terms[]`. Skills, contextos y términos comparten el tope de 12. Se guardan en la misma clave `organigrama.skillFilter.v1`; un valor guardado con el formato anterior se sigue leyendo.
+
+**Puente con el explorador.** Un único contexto sin términos se abre en el explorador como filtro avanzado. Con términos, o con más de un contexto, no se ofrece.
+
 ## Estado y datos
 
 **Estado del filtro.**
@@ -148,6 +167,11 @@ Todos están bajo `src/features/org-chart/`, salvo la especificación E2E.
 | ESLint | Los archivos nuevos no tienen problemas. En los modificados, los 23 errores y 3 avisos (`react-hooks/*`) son los mismos que había en la base `223fab2`; ninguno es nuevo. |
 | E2E de la fase 2 (`e2e/skills-arbol.spec.ts`) | 27 en verde en la fase 6: las 23 anteriores, incluida la del tooltip, y 4 del puente con el explorador |
 | E2E de la fase 1 (`e2e/localizar-persona-arbol.spec.ts`) | 14 en verde |
+
+**Búsqueda general (7-dic-2026).**
+- `npx vitest run src/features/org-chart`: 28 archivos y 293 pruebas en verde; `npx tsc -b` y `npx vite build` correctos; ESLint sin errores nuevos (el de `OrgChartSearchPanel.tsx:77`, `react-hooks/set-state-in-effect`, ya estaba en la base).
+- E2E: bloque nuevo «Búsqueda general: términos, especialidades y dominios» (5 pruebas) y pruebas 2 y 3/4 actualizadas (lista «Sugerencias de skills», nota «cumplen todos los criterios a la vez»). Las 7 pasan.
+- **Las claves de nodo de las E2E dependen de la base QA.** `organigrama-qa-localizacion` ya no existía; la base se rehízo con el esquema y los seeds 00–11 y los ids de `org_visual_relation` salen distintos (900100 queda en la relación 1, las pruebas esperan `900100::9`). Con esa base, 8 pruebas de `skills-arbol` (8, 9/10/14, 11/15, 12, 16, navegación pendiente, 20 y 23) y 11 de `localizar-persona-arbol` fallan **igual con el frontend de producción `c677f63`**: es el entorno, no una regresión. El resto, 24 de 32 en `skills-arbol`, pasa. Queda pendiente que esas pruebas lean las claves de la respuesta en vez de fijarlas.
 
 **Cambio en la E2E de la fase 1.** `expectInsideCanvas` ahora espera, hasta 5 s, a que termine la animación de encuadre, en vez de medir una sola vez.
 - La prueba 3 fallaba de forma intermitente: 3 de 10 ejecuciones, también con la cabecera original.

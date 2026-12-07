@@ -141,15 +141,22 @@ test.describe("Skills en el árbol", () => {
     await login(page);
     await openMain(page);
     await skillInput(page).fill("DOCUMENTACION");
-    const list = page.getByRole("listbox", { name: "Skills sugeridas" });
-    await expect(list.getByRole("option")).toHaveCount(2);
-    await expect(list).toContainText("Ingeniería Frontend · Ingeniería de software");
-    await expect(list).toContainText("Gestión de proyectos · Gestión de proyectos y programas");
+    const list = page.getByRole("listbox", { name: "Sugerencias de skills" });
+    const skillOptions = list.locator('[data-suggestion-kind="skill"]');
+    await expect(skillOptions).toHaveCount(2);
+    // Con dos o más skills, la primera opción es «todas las skills con…».
+    await expect(list.getByRole("option").first()).toHaveAttribute("data-suggestion-kind", "term");
+    await expect(list).toContainText("Todas las skills con «DOCUMENTACION»");
+    await expect(skillOptions.filter({ hasText: "Ingeniería Frontend · Ingeniería de software" })).toHaveCount(1);
+    await expect(
+      skillOptions.filter({ hasText: "Gestión de proyectos · Gestión de proyectos y programas" }),
+    ).toHaveCount(1);
     await expect(list.getByText("mismo nombre en otra especialidad")).toHaveCount(2);
-    // Teclado: flecha abajo + Enter elige la segunda.
+    // Teclado: flecha abajo + Enter elige la primera skill (la segunda opción).
     await skillInput(page).press("ArrowDown");
     await skillInput(page).press("Enter");
     await expect(panel(page).locator("[data-skill-key]")).toHaveCount(1);
+    await expect(panel(page).locator("[data-skill-term]")).toHaveCount(0);
     // Sin coincidencias en el catálogo.
     await skillInput(page).fill("zzzz");
     await expect(page.getByText(/Ninguna skill publicada coincide/)).toBeVisible();
@@ -162,7 +169,7 @@ test.describe("Skills en el árbol", () => {
     await expectTotal(page, 8);
     await addSkill(page, "excel", "Excel avanzado QA");
     await expectTotal(page, 5);
-    await expect(panel(page)).toContainText("cumplen todas las skills a la vez");
+    await expect(panel(page)).toContainText("cumplen todos los criterios a la vez");
     await openList(page);
     await expect(listItems(page)).toHaveCount(5);
     await expect(panel(page)).not.toContainText("Analista Contenidos QA Uno"); // solo Power BI
@@ -558,6 +565,114 @@ test.describe("Skills en el árbol", () => {
     await expect(page.locator("section[data-orbit-requisitions]").first()).toBeVisible();
     await expect(page.locator('[data-org-node-key="900156::39"][data-skill-match="true"]')).toBeVisible();
     await expectTotal(page, result.total);
+  });
+});
+
+test.describe("Búsqueda general: términos, especialidades y dominios", () => {
+  const suggestions = (page: Page) =>
+    page.getByRole("listbox", { name: "Sugerencias de skills" });
+  const termChip = (page: Page, text: string) =>
+    panel(page).locator(`[data-skill-term="${text}"]`);
+  const contextChip = (page: Page, key: string) =>
+    panel(page).locator(`[data-skill-context="${key}"]`);
+  const FRONTEND_KEY = "SOFTWARE_ENGINEERING|FRONTEND_ENGINEERING";
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  test("término: Enter elige «todas las skills con…» y busca cualquiera de ellas", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await skillInput(page).fill("documentacion");
+    await expect(suggestions(page).getByRole("option").first()).toHaveAttribute(
+      "data-suggestion-kind",
+      "term",
+    );
+    const result = await nextMainSearch(page, () => skillInput(page).press("Enter"));
+    // Las dos «Documentación técnica QA» (frontend y proyectos), sin elegir una.
+    expect(result.total).toBe(4);
+    await expectTotal(page, 4);
+    await expect(termChip(page, "documentacion")).toContainText("Cualquiera de 2 skills");
+    await expect(panel(page).locator("[data-skill-key]")).toHaveCount(0);
+    // El chip se despliega con las skills que cubre.
+    await panel(page).getByRole("button", { name: "Ver las skills que cubre «documentacion»" }).click();
+    await expect(termChip(page, "documentacion")).toContainText("Ingeniería Frontend");
+    await expect(termChip(page, "documentacion")).toContainText("Gestión de proyectos");
+    // Cada persona indica qué skill del término tiene.
+    await openList(page);
+    await expect(listItems(page)).toHaveCount(4);
+    await expect(panel(page)).toContainText("«documentacion»: Documentación técnica QA");
+    await expect(panel(page)).toContainText("Líder Contenidos QA");
+  });
+
+  test("término AND skill; quitar el término deja la skill", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await skillInput(page).fill("documentacion");
+    await page.getByRole("button", { name: /^Buscar «documentacion» en todas las skills \(2 skills\)$/ }).click();
+    await expectTotal(page, 4);
+    await addSkill(page, "power", "Power BI QA");
+    // Líder Contenidos QA tiene documentación pero no Power BI.
+    await expectTotal(page, 3);
+    await expect(panel(page)).toContainText("cumplen todos los criterios a la vez");
+    await panel(page).getByRole("button", { name: "Quitar término documentacion" }).click();
+    await expectTotal(page, 8);
+    await expect(termChip(page, "documentacion")).toHaveCount(0);
+  });
+
+  test("especialidad y dominio sugeridos por la búsqueda, combinables con AND", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await skillInput(page).fill("frontend");
+    const option = page.getByRole("button", { name: "Agregar especialidad Ingeniería Frontend" });
+    await expect(option).toBeVisible();
+    await expect(suggestions(page).locator('[data-suggestion-kind="context"]')).toHaveCount(1);
+    await option.click();
+    await expectTotal(page, 3);
+    await expect(contextChip(page, FRONTEND_KEY)).toContainText("Especialidad · Ingeniería de software");
+    // Un único contexto se puede abrir en el explorador.
+    const link = panel(page).getByRole("link", { name: /Abrir esta consulta en el explorador/ });
+    await expect(link).toBeVisible();
+
+    await skillInput(page).fill("datos");
+    await page.getByRole("button", { name: "Agregar dominio Datos y analítica" }).click();
+    await expectTotal(page, 1);
+    await openList(page);
+    await expect(listItems(page)).toHaveText([/Desarrolladora QA/]);
+    // Dos contextos no tienen equivalente en el explorador.
+    await expect(link).toHaveCount(0);
+
+    await panel(page).getByRole("button", { name: "Quitar dominio Datos y analítica" }).click();
+    await expectTotal(page, 3);
+    await expect(contextChip(page, "DATA_ANALYTICS")).toHaveCount(0);
+  });
+
+  test("los criterios nuevos se conservan al recargar y al limpiar no queda nada", async ({ page }) => {
+    await login(page);
+    await openMain(page);
+    await skillInput(page).fill("frontend");
+    await page.getByRole("button", { name: "Agregar especialidad Ingeniería Frontend" }).click();
+    await skillInput(page).fill("documentacion");
+    await page.getByRole("button", { name: /^Buscar «documentacion» en todas las skills/ }).click();
+    // Frontend ∩ documentación: Desarrolladora QA y Líder Contenidos QA.
+    await expectTotal(page, 2);
+    await page.reload();
+    await expectTotal(page, 2);
+    await expect(contextChip(page, FRONTEND_KEY)).toHaveCount(1);
+    await expect(termChip(page, "documentacion")).toHaveCount(1);
+    await panel(page).getByRole("button", { name: "Limpiar" }).click();
+    await expect(panel(page)).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem("organigrama.skillFilter.v1"))).toBeNull();
+  });
+
+  test("permisos: el término solo cuenta skills y personas del universo propio", async ({ page }) => {
+    await login(page, COORDINADOR);
+    await openMain(page);
+    // Mapeo de procesos QA solo existe fuera de su alcance.
+    await skillInput(page).fill("mapeo");
+    await expect(page.getByText(/Ninguna skill publicada coincide/)).toBeVisible();
+    await expect(suggestions(page).locator('[data-suggestion-kind="term"]')).toHaveCount(0);
   });
 });
 

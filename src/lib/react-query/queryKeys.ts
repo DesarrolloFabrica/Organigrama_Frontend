@@ -123,6 +123,8 @@ export const orgQueryKeys = {
   /** Skills en el árbol (incluye la combinación nombre + skills). */
   skillTreeSearch: (
     skillKeys: string[],
+    contexts: string[],
+    terms: string[],
     domainCode: string | null,
     specialtyCode: string | null,
     q: string | null,
@@ -137,6 +139,8 @@ export const orgQueryKeys = {
       versionId ?? null,
       scopeVersionId ?? null,
       skillKeys.join(","),
+      contexts.join(","),
+      terms.join(""),
       domainCode,
       specialtyCode,
       q,

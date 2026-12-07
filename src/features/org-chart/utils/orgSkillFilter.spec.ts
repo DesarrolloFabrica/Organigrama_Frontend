@@ -9,6 +9,7 @@ import {
   MAX_SKILL_FILTERS,
   buildSkillCatalogPath,
   buildSkillTreeSearchPath,
+  describeSkillMatch,
   describeSkillWarning,
   droppedSkillKeys,
   groupSkillTreePeople,
@@ -16,6 +17,7 @@ import {
   parseStoredSkillFilter,
   serializeSkillFilter,
   skillContextLabel,
+  skillCriteriaCount,
   skillFilterReducer,
   skillFilterSignature,
   skillMarksFromResponse,
@@ -112,6 +114,8 @@ describe("orgSkillFilter · estado", () => {
     expect(state.specialty).toBeNull();
     expect(skillTreeParamsFromState(state)).toEqual({
       skillKeys: [],
+      contexts: [],
+      terms: [],
       domainCode: "SOFTWARE_ENGINEERING",
       specialtyCode: null,
     });
@@ -140,6 +144,7 @@ describe("orgSkillFilter · estado", () => {
         }),
       ),
     ).toEqual({
+      ...EMPTY_SKILL_FILTER,
       skills: [REACT],
       domain: { code: "DATA_ANALYTICS", label: "Datos" },
       specialty: null,
@@ -150,6 +155,8 @@ describe("orgSkillFilter · estado", () => {
 describe("orgSkillFilter · rutas", () => {
   it("1 · skills repetidas con la clave exacta codificada, sin dominio", () => {
     const path = buildSkillTreeSearchPath({
+      contexts: [],
+      terms: [],
       skillKeys: [REACT.key, POWER_BI.key],
       domainCode: null,
       specialtyCode: "IGNORADA_SIN_DOMINIO",
@@ -163,6 +170,8 @@ describe("orgSkillFilter · rutas", () => {
 
   it("6 · nombre Y skills: q y página", () => {
     const path = buildSkillTreeSearchPath({
+      contexts: [],
+      terms: [],
       skillKeys: [REACT.key],
       domainCode: "SOFTWARE_ENGINEERING",
       specialtyCode: "FRONTEND_ENGINEERING",
@@ -272,5 +281,118 @@ describe("orgSkillFilter · errores", () => {
     expect(retryOrgSkillQuery(1, new TypeError("Failed to fetch"))).toBe(false);
     expect(retryOrgSkillQuery(0, new TypeError("Failed to fetch"))).toBe(true);
     expect(isOrgSkillForbidden(new Error("x"))).toBe(false);
+  });
+});
+
+describe("orgSkillFilter · especialidades, dominios y términos", () => {
+  const UX = {
+    key: "VISUAL_DESIGN|UX_PRODUCT_DESIGN",
+    domain: { code: "VISUAL_DESIGN", label: "Diseño visual" },
+    specialty: { code: "UX_PRODUCT_DESIGN", label: "Diseño UX / producto" },
+  };
+  const EDUCATION = {
+    key: "EDUCATION",
+    domain: { code: "EDUCATION", label: "Educación" },
+    specialty: null,
+  };
+
+  it("agrega y quita contextos y términos; deduplica sin tildes ni mayúsculas", () => {
+    let state = skillFilterReducer(EMPTY_SKILL_FILTER, { type: "addContext", context: UX });
+    state = skillFilterReducer(state, { type: "addContext", context: UX });
+    state = skillFilterReducer(state, { type: "addTerm", text: "  Diseño   UX " });
+    state = skillFilterReducer(state, { type: "addTerm", text: "diseno ux" });
+    state = skillFilterReducer(state, { type: "addTerm", text: "x" });
+    expect(state.contexts).toEqual([UX]);
+    expect(state.terms).toEqual([{ text: "Diseño UX" }]);
+    expect(isSkillFilterActive(state)).toBe(true);
+    expect(skillCriteriaCount(state)).toBe(2);
+    state = skillFilterReducer(state, { type: "removeTerm", text: "DISEÑO ux" });
+    state = skillFilterReducer(state, { type: "removeContext", key: UX.key });
+    expect(isSkillFilterActive(state)).toBe(false);
+  });
+
+  it("el tope de criterios es común a skills, contextos y términos", () => {
+    let state: OrgSkillFilterState = EMPTY_SKILL_FILTER;
+    for (let i = 0; i < MAX_SKILL_FILTERS - 1; i += 1) {
+      state = skillFilterReducer(state, { type: "add", skill: skill(`s${i}`) });
+    }
+    state = skillFilterReducer(state, { type: "addTerm", text: "IA" });
+    expect(skillCriteriaCount(state)).toBe(MAX_SKILL_FILTERS);
+    expect(skillFilterReducer(state, { type: "addContext", context: UX })).toBe(state);
+    expect(skillFilterReducer(state, { type: "addTerm", text: "diseño" })).toBe(state);
+  });
+
+  it("la firma y la ruta incluyen contextos y términos", () => {
+    const a = skillFilterReducer(EMPTY_SKILL_FILTER, { type: "addTerm", text: "IA" });
+    const b = skillFilterReducer(a, { type: "addContext", context: EDUCATION });
+    expect(skillFilterSignature(a)).not.toBe(skillFilterSignature(b));
+    const params = skillTreeParamsFromState(b);
+    expect(params).toEqual(
+      expect.objectContaining({ contexts: ["EDUCATION"], terms: ["IA"] }),
+    );
+    expect(
+      buildSkillTreeSearchPath({
+        ...params,
+        contexts: [UX.key, "EDUCATION"],
+        terms: ["IA", "diseño, ux"],
+        pageSize: 50,
+      }),
+    ).toBe(
+      "/api/org-chart/competency-tree-search?contexts=VISUAL_DESIGN%7CUX_PRODUCT_DESIGN&contexts=EDUCATION&terms=IA&terms=dise%C3%B1o%2C+ux&pageSize=50",
+    );
+  });
+
+  it("persistencia: guarda contextos y términos; lee lo guardado por la versión anterior", () => {
+    const state = skillFilterReducer(
+      skillFilterReducer(EMPTY_SKILL_FILTER, { type: "addContext", context: UX }),
+      { type: "addTerm", text: "IA" },
+    );
+    expect(parseStoredSkillFilter(serializeSkillFilter(state))).toEqual(state);
+    // Formato anterior: sin `contexts` ni `terms`.
+    expect(
+      parseStoredSkillFilter(JSON.stringify({ skills: [REACT], domain: null, specialty: null })),
+    ).toEqual({ ...EMPTY_SKILL_FILTER, skills: [REACT] });
+    // Manipulado: clave que no corresponde a sus etiquetas, término vacío.
+    expect(
+      parseStoredSkillFilter(
+        JSON.stringify({
+          skills: [],
+          contexts: [{ ...UX, key: "EDUCATION" }, EDUCATION],
+          terms: [{ text: " " }, { text: 42 }, { text: "IA" }],
+          domain: null,
+          specialty: null,
+        }),
+      ),
+    ).toEqual({ ...EMPTY_SKILL_FILTER, contexts: [EDUCATION], terms: [{ text: "IA" }] });
+  });
+
+  it("explica el motivo de una sugerencia solo cuando no es obvio", () => {
+    expect(describeSkillMatch(undefined)).toBeNull();
+    expect(describeSkillMatch([{ term: "ia", field: "skill", via: null }])).toBeNull();
+    expect(
+      describeSkillMatch([{ term: "ia", field: "skill", via: "machine learning" }]),
+    ).toBe("por «machine learning»");
+    expect(
+      describeSkillMatch([
+        { term: "diseno", field: "specialty", via: null },
+        { term: "ux/ui", field: "specialty", via: null },
+      ]),
+    ).toBe("por su especialidad");
+    expect(describeSkillMatch([{ term: "ai", field: "skillCode", via: null }])).toBe(
+      "por su código",
+    );
+  });
+
+  it("avisos nuevos del servidor", () => {
+    const labels = new Map([["EDUCATION", "Educación"]]);
+    expect(describeSkillWarning({ code: "TERM_EMPTY", value: "zzzz" }, labels)).toMatch(
+      /«zzzz» no coincide con ninguna skill/,
+    );
+    expect(describeSkillWarning({ code: "TOO_MANY_CRITERIA", value: "IA" }, labels)).toMatch(
+      /máximo es 12 criterios/,
+    );
+    expect(describeSkillWarning({ code: "CONTEXT_INVALID", value: "NOPE" }, labels)).toMatch(
+      /no es un dominio ni una especialidad/,
+    );
   });
 });

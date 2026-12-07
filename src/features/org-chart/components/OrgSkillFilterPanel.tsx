@@ -7,8 +7,12 @@ import {
   describeSkillWarning,
   droppedSkillKeys,
   formatPeopleCount,
+  formatSkillCount,
   groupSkillTreePeople,
   skillContextLabel,
+  skillContextRefLabel,
+  skillCriteriaCount,
+  skillTermKey,
 } from "../utils/orgSkillFilter";
 
 type Props = {
@@ -19,7 +23,8 @@ type Props = {
 };
 
 /**
- * Panel del filtro de skills sobre el árbol: skills elegidas (AND), totales,
+ * Panel del filtro de skills sobre el árbol: criterios elegidos (AND entre
+ * skills, especialidades/dominios y términos), totales,
  * avisos y la lista agrupada por coordinación. Cada resultado se ubica con el
  * localizador de la fase 1 (no duplica la navegación). Sin filtros activos no
  * se muestra.
@@ -28,6 +33,7 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
   const filter = useOrgSkillFilter();
   const [collapsed, setCollapsed] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [openTerm, setOpenTerm] = useState<string | null>(null);
   const data = filter?.data;
   const groups = useMemo(
     () => (data ? groupSkillTreePeople(data.people) : []),
@@ -36,10 +42,39 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
   if (!filter || !filter.active) return null;
   const { state, dispatch, status, isFetching, page, setPage, retry } = filter;
 
-  const labels = new Map(state.skills.map((s) => [s.key, s.skill.label]));
+  const labels = new Map<string, string>([
+    ...state.skills.map((s) => [s.key, s.skill.label] as const),
+    ...state.contexts.map((c) => [c.key, skillContextRefLabel(c)] as const),
+  ]);
   const dropped = droppedSkillKeys(state, data);
   const total = data?.total ?? 0;
-  const lastSkill = state.skills[state.skills.length - 1];
+  const criteriaCount = skillCriteriaCount(state) + (state.domain ? 1 : 0);
+  // Para «Sin coincidencias»: quitar el último criterio del buscador.
+  const lastCriterion = state.terms.length
+    ? {
+        label: state.terms[state.terms.length - 1]!.text,
+        remove: () =>
+          dispatch({ type: "removeTerm", text: state.terms[state.terms.length - 1]!.text }),
+      }
+    : state.contexts.length
+      ? {
+          label: skillContextRefLabel(state.contexts[state.contexts.length - 1]!),
+          remove: () =>
+            dispatch({
+              type: "removeContext",
+              key: state.contexts[state.contexts.length - 1]!.key,
+            }),
+        }
+      : state.skills.length
+        ? {
+            label: state.skills[state.skills.length - 1]!.skill.label,
+            remove: () =>
+              dispatch({ type: "remove", key: state.skills[state.skills.length - 1]!.key }),
+          }
+        : null;
+  const resolvedTerms = new Map(
+    (data?.selectedCriteria.terms ?? []).map((t) => [skillTermKey(t.text), t]),
+  );
   // Solo si el explorador puede expresar la misma consulta (un único contexto).
   const explorerPath = explorerPathFromSkillFilter(state);
 
@@ -89,7 +124,7 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
 
       {!collapsed ? (
         <div className="min-h-0 overflow-y-auto px-3 py-2 text-xs">
-          <ul className="flex flex-wrap gap-1.5" aria-label="Skills seleccionadas">
+          <ul className="flex flex-wrap gap-1.5" aria-label="Criterios seleccionados">
             {state.skills.map((s) => (
               <li
                 key={s.key}
@@ -120,6 +155,84 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                 </button>
               </li>
             ))}
+            {state.contexts.map((c) => (
+              <li
+                key={c.key}
+                className="flex max-w-full items-start gap-1 rounded-lg border border-cyan-300/25 bg-cyan-400/10 px-2 py-1"
+                data-skill-context={c.key}
+              >
+                <span className="min-w-0">
+                  <OrgSkillTruncatedLabel
+                    className="block truncate font-medium text-cyan-50"
+                    text={c.specialty ? c.specialty.label : c.domain.label}
+                  />
+                  <span className="block truncate text-[9.5px] text-slate-400">
+                    {c.specialty ? `Especialidad · ${c.domain.label}` : "Dominio completo"}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 rounded px-1 text-slate-300 hover:bg-white/10 hover:text-white"
+                  aria-label={`Quitar ${c.specialty ? "especialidad" : "dominio"} ${skillContextRefLabel(c)}`}
+                  onClick={() => dispatch({ type: "removeContext", key: c.key })}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+            {state.terms.map((t) => {
+              const key = skillTermKey(t.text);
+              const resolved = resolvedTerms.get(key);
+              const expanded = openTerm === key;
+              return (
+                <li
+                  key={key}
+                  className="flex max-w-full flex-col rounded-lg border border-cyan-300/25 bg-cyan-400/10 px-2 py-1"
+                  data-skill-term={t.text}
+                >
+                  <span className="flex items-start gap-1">
+                    <button
+                      type="button"
+                      className="min-w-0 text-left"
+                      aria-expanded={expanded}
+                      aria-label={`Ver las skills que cubre «${t.text}»`}
+                      disabled={!resolved?.skillCount}
+                      onClick={() => setOpenTerm(expanded ? null : key)}
+                    >
+                      <span className="block truncate font-medium text-cyan-50">«{t.text}»</span>
+                      <span className="block truncate text-[9.5px] text-slate-400">
+                        {resolved
+                          ? `Cualquiera de ${formatSkillCount(resolved.skillCount)}${resolved.skillCount ? (expanded ? " ▴" : " ▾") : ""}`
+                          : "Todas las skills que coinciden"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="shrink-0 rounded px-1 text-slate-300 hover:bg-white/10 hover:text-white"
+                      aria-label={`Quitar término ${t.text}`}
+                      onClick={() => dispatch({ type: "removeTerm", text: t.text })}
+                    >
+                      ×
+                    </button>
+                  </span>
+                  {expanded && resolved ? (
+                    <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto border-t border-white/5 pt-1 text-[10px] text-slate-300">
+                      {resolved.skills.map((s) => (
+                        <li key={s.key} className="truncate" title={`${s.skill.label} · ${skillContextLabel(s)}`}>
+                          {s.skill.label}
+                          <span className="text-slate-500"> · {s.specialty.label}</span>
+                        </li>
+                      ))}
+                      {resolved.skillCount > resolved.skills.length ? (
+                        <li className="text-slate-500">
+                          y {resolved.skillCount - resolved.skills.length} más
+                        </li>
+                      ) : null}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
             {state.domain ? (
               <li className="flex items-center gap-1 rounded-lg border border-cyan-300/20 bg-cyan-400/10 px-2 py-1">
                 <span className="truncate">
@@ -137,9 +250,9 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
               </li>
             ) : null}
           </ul>
-          {state.skills.length > 1 ? (
+          {criteriaCount > 1 ? (
             <p className="mt-1.5 text-[10px] text-slate-400">
-              Se muestran personas que cumplen todas las skills a la vez.
+              Se muestran personas que cumplen todos los criterios a la vez.
             </p>
           ) : null}
 
@@ -197,13 +310,13 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                   <p className="mt-0.5 text-[10.5px] text-slate-400">
                     Ningún perfil publicado cumple todos los criterios.
                   </p>
-                  {state.skills.length > 1 && lastSkill ? (
+                  {criteriaCount > 1 && lastCriterion ? (
                     <button
                       type="button"
                       className="mt-1.5 rounded-full border border-white/15 px-3 py-1 text-[11px] hover:bg-white/10"
-                      onClick={() => dispatch({ type: "remove", key: lastSkill.key })}
+                      onClick={lastCriterion.remove}
                     >
-                      Quitar «{lastSkill.skill.label}»
+                      Quitar «{lastCriterion.label}»
                     </button>
                   ) : null}
                 </div>
@@ -211,7 +324,8 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
               <p className="mt-2 text-[10px] leading-snug text-slate-500">
                 Se evaluaron {data.authorizedUniverseTotal} perfiles MC1 publicados
                 dentro de tu alcance. Quien no tiene perfil publicado no aparece,
-                lo que no significa que carezca de la skill.
+                lo que no significa que carezca de la skill. Los docentes aún no
+                tienen perfil de competencias.
               </p>
               {explorerPath ? (
                 <Link
@@ -268,6 +382,18 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                                   <span className="block truncate text-[12px] font-medium text-slate-100">
                                     {person.displayName}
                                   </span>
+                                  {person.matchedTerms?.map((m) =>
+                                    m.skills.length ? (
+                                      <span
+                                        key={m.text}
+                                        className="block truncate text-[10px] text-cyan-200/70"
+                                        title={m.skills.map((s) => s.label).join(" · ")}
+                                      >
+                                        «{m.text}»: {m.skills[0]!.label}
+                                        {m.total > 1 ? ` y ${m.total - 1} más` : ""}
+                                      </span>
+                                    ) : null,
+                                  )}
                                   <span className="block truncate text-[10px] text-slate-400">
                                     {person.jobTitle ?? "Sin cargo registrado"}
                                     {person.locations.length > 1
