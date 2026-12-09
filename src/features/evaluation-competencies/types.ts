@@ -26,12 +26,38 @@ export type EvaluationPerspectiveGroup = {
   totalCompetencies: number;
 };
 
+/** Vista de coordinador: solo el nombre, en el mismo orden (de mayor a menor). */
+export type EvaluationCompetencyNameItem = { key: string; name: string };
+
+export type EvaluationPerspectiveNamesGroup = {
+  perspective: EvaluationPerspective;
+  label: string;
+  competencies: EvaluationCompetencyNameItem[];
+};
+
 export type EvaluationCompetenciesStatus =
   "OK" | "NO_EVALUATIONS" | "NO_EMAIL" | "NOT_CONFIGURED" | "UNAVAILABLE";
 
-export type PersonEvaluationCompetencies = {
+type ResponseBase = {
   source: "EVALUACIONES_360";
   status: EvaluationCompetenciesStatus;
   period: { months: number; from: string; to: string };
-  perspectives: EvaluationPerspectiveGroup[];
 };
+
+export type PersonEvaluationCompetencies =
+  | (ResponseBase & {
+      detail: "FULL";
+      perspectives: EvaluationPerspectiveGroup[];
+    })
+  | (ResponseBase & {
+      detail: "NAMES_ONLY";
+      perspectives: EvaluationPerspectiveNamesGroup[];
+    });
+
+/**
+ * - FULL: ve a cualquier persona, con nota y nivel (ORG_PERFORMANCE_READ).
+ * - TEAM_NAMES_ONLY: coordinador; solo su equipo y solo nombres.
+ * - NONE: no ve la sección.
+ */
+export type EvaluationCompetenciesAccessMode =
+  "FULL" | "TEAM_NAMES_ONLY" | "NONE";
