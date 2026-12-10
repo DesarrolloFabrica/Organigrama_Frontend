@@ -58,6 +58,13 @@ const SECTION_LABEL: Record<Suggestion["kind"], string> = {
   skill: "Skills",
 };
 
+/** Docentes: sus skills son programas (primaria) y asignaturas (Carga Académica). */
+const TEACHER_SECTION_LABEL: Record<Suggestion["kind"], string> = {
+  term: "Buscar en programas y asignaturas",
+  context: "Áreas",
+  skill: "Programas y asignaturas",
+};
+
 /**
  * «Buscar skill…»: autocompletado sobre el catálogo MC1 autorizado de todas
  * las especialidades, sin exigir dominio. Ofrece tres tipos de criterio:
@@ -266,7 +273,7 @@ export function OrgSkillSearchField({
         })}
       </div>
       <label className="sr-only" htmlFor={inputId}>
-        {population === "docentes" ? "Buscar docentes por programa o área" : "Buscar skill"}
+        {population === "docentes" ? "Buscar docentes por programa, asignatura o área" : "Buscar skill"}
       </label>
       <div className="relative min-w-0 flex-1">
       <span
@@ -296,7 +303,7 @@ export function OrgSkillSearchField({
           full
             ? "Máximo de criterios alcanzado"
             : population === "docentes"
-              ? "Programa o área…"
+              ? "Buscar docentes…"
               : "Buscar skill…"
         }
         disabled={full}
@@ -351,7 +358,7 @@ export function OrgSkillSearchField({
           ) : items.length === 0 ? (
             <p className="px-3 py-4 text-center text-xs text-slate-500">
               {population === "docentes"
-                ? `Ningún programa docente coincide con «${text.trim()}».`
+                ? `Ningún programa ni asignatura coincide con «${text.trim()}».`
                 : `Ninguna skill publicada coincide con «${text.trim()}».`}
             </p>
           ) : (
@@ -368,7 +375,12 @@ export function OrgSkillSearchField({
                     <SuggestionRow
                       key={item.id}
                       item={item}
-                      heading={showHeading ? SECTION_LABEL[item.kind] : null}
+                      heading={
+                        showHeading
+                          ? (population === "docentes" ? TEACHER_SECTION_LABEL : SECTION_LABEL)[item.kind]
+                          : null
+                      }
+                      teachers={population === "docentes"}
                       active={index === activeIndex}
                       disabled={item.selected || full}
                       onHover={() => setActiveIndex(index)}
@@ -538,6 +550,7 @@ function buildSuggestions(
 function SuggestionRow({
   item,
   heading,
+  teachers,
   active,
   disabled,
   onHover,
@@ -545,6 +558,8 @@ function SuggestionRow({
 }: {
   item: Suggestion;
   heading: string | null;
+  /** Población docentes: «programas y asignaturas» y «área» en lugar de «skills» y «dominio». */
+  teachers: boolean;
   active: boolean;
   disabled: boolean;
   onHover: () => void;
@@ -556,7 +571,9 @@ function SuggestionRow({
   let ariaLabel: string;
   let note: string | null = null;
   if (item.kind === "term") {
-    title = `Todas las skills con «${item.term.text}»`;
+    title = teachers
+      ? `Programas y asignaturas con «${item.term.text}»`
+      : `Todas las skills con «${item.term.text}»`;
     detail = `${formatSkillCount(item.term.skillCount)} · cualquiera de ellas`;
     aside = formatPeopleCount(item.term.peopleCount);
     ariaLabel = `Buscar «${item.term.text}» en todas las skills (${formatSkillCount(item.term.skillCount)})`;
@@ -564,7 +581,11 @@ function SuggestionRow({
     const { context } = item;
     const isDomain = context.kind === "domain";
     title = isDomain ? context.domain.label : (context.specialty?.label ?? "");
-    detail = isDomain ? "Dominio completo" : `Especialidad · ${context.domain.label}`;
+    detail = isDomain
+      ? teachers
+        ? "Área completa"
+        : "Dominio completo"
+      : `Especialidad · ${context.domain.label}`;
     aside = formatPeopleCount(context.count);
     note = describeSkillMatch(context.match);
     ariaLabel = `Agregar ${isDomain ? "dominio" : "especialidad"} ${title}`;

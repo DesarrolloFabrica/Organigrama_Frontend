@@ -190,7 +190,11 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                     text={c.specialty ? c.specialty.label : c.domain.label}
                   />
                   <span className="mt-0.5 block truncate text-[11.5px] text-slate-400">
-                    {c.specialty ? `Especialidad completa · ${c.domain.label}` : "Dominio completo"}
+                    {c.specialty
+                      ? `Especialidad completa · ${c.domain.label}`
+                      : state.population === "docentes"
+                        ? "Área completa"
+                        : "Dominio completo"}
                   </span>
                 </span>
                 <button
@@ -364,9 +368,12 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
               {state.population === "docentes" ? (
                 <p className="mt-3 text-[11.5px] leading-relaxed text-slate-500">
                   Se evaluaron {data.authorizedUniverseTotal} docentes dentro de tu
-                  alcance. Cada docente tiene una skill primaria: su programa
-                  académico, ubicado en un área. Quien no tiene jefe en el
-                  organigrama aparece en la lista sin posición en el árbol.
+                  alcance. Cada docente tiene una skill primaria, su programa
+                  académico, y como skills secundarias las asignaturas que dicta
+                  según la Carga Académica; cada una ubicada en un área. Quien no
+                  tiene carga registrada solo tiene su programa. Quien no tiene
+                  jefe en el organigrama aparece en la lista sin posición en el
+                  árbol.
                 </p>
               ) : (
                 <p className="mt-3 text-[11.5px] leading-relaxed text-slate-500">
