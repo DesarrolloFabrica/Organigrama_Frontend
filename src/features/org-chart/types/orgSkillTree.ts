@@ -91,6 +91,8 @@ export type OrgSkillTreeSearchResponse = {
     domainCode: string | null;
     specialtyCode: string | null;
     q: string | null;
+    /** Un backend anterior no la envía: administrativos. */
+    population?: OrgSkillPopulation;
   };
   selectedCriteria: {
     domain: OrgSkillLabel | null;
@@ -138,6 +140,7 @@ export type OrgSkillCatalogResponse = {
     q: string | null;
     domainCode: string | null;
     specialtyCode: string | null;
+    population?: OrgSkillPopulation;
   };
   authorizedUniverseTotal: number;
   domains: Array<OrgSkillLabel & { count: number }>;
@@ -149,7 +152,15 @@ export type OrgSkillCatalogResponse = {
   term?: OrgSkillTermOption | null;
 };
 
+/**
+ * Población del buscador de skills: personal administrativo (perfiles MC1) o
+ * docentes (una skill primaria: su programa académico).
+ */
+export type OrgSkillPopulation = "administrativos" | "docentes";
+
 export type OrgSkillTreeSearchParams = {
+  /** Sin valor o `administrativos`: no se envía (contrato anterior). */
+  population?: OrgSkillPopulation;
   skillKeys: string[];
   /** `DOMINIO` o `DOMINIO|ESPECIALIDAD`. */
   contexts: string[];
@@ -162,6 +173,7 @@ export type OrgSkillTreeSearchParams = {
 };
 
 export type OrgSkillCatalogParams = {
+  population?: OrgSkillPopulation;
   q: string;
   domainCode: string | null;
   specialtyCode: string | null;

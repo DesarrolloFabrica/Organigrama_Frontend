@@ -132,12 +132,14 @@ export const orgQueryKeys = {
     pageSize: number,
     versionId?: number,
     scopeVersionId?: OrgChartScopeVersionKey,
+    population: string = "administrativos",
   ) =>
     [
       "org-skill-tree",
       "search",
       versionId ?? null,
       scopeVersionId ?? null,
+      population,
       skillKeys.join(","),
       contexts.join(","),
       terms.join(""),
@@ -153,12 +155,14 @@ export const orgQueryKeys = {
     specialtyCode: string | null,
     versionId?: number,
     scopeVersionId?: OrgChartScopeVersionKey,
+    population: string = "administrativos",
   ) =>
     [
       "org-skill-tree",
       "catalog",
       versionId ?? null,
       scopeVersionId ?? null,
+      population,
       q,
       domainCode,
       specialtyCode,

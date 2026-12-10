@@ -17,6 +17,7 @@ import {
   skillTreeParamsFromState,
   type OrgSkillFilterState,
 } from "../utils/orgSkillFilter";
+import type { OrgSkillPopulation } from "../types/orgSkillTree";
 
 export { isOrgSkillForbidden } from "../utils/orgSkillQueryErrors";
 
@@ -55,11 +56,11 @@ function placeholderWhileSame(
 }
 
 /**
- * Clave de búsqueda: [.., versión, ámbito, skills, contextos, términos,
- * dominio, especialidad, q, página, tamaño].
+ * Clave de búsqueda: [.., versión, ámbito, población, skills, contextos,
+ * términos, dominio, especialidad, q, página, tamaño].
  */
-const KEY_UNTIL_SPECIALTY = 9;
-const KEY_UNTIL_Q = 10;
+const KEY_UNTIL_SPECIALTY = 10;
+const KEY_UNTIL_Q = 11;
 
 /**
  * Coincidencias del árbol + página de la lista. Cambiar de página conserva la
@@ -84,6 +85,7 @@ export function useOrgSkillTreeSearchQuery(
     SKILL_TREE_PAGE_SIZE,
     versionId,
     scopeVersionId,
+    params.population,
   );
   return useQuery({
     queryKey,
@@ -106,6 +108,7 @@ export function useOrgSkillCatalogQuery(
   domainCode: string | null,
   specialtyCode: string | null,
   enabled: boolean,
+  population: OrgSkillPopulation = "administrativos",
 ) {
   const { versionId, scopeVersionId, ready, options } = useVersionRequest();
   const trimmed = q.trim();
@@ -116,10 +119,11 @@ export function useOrgSkillCatalogQuery(
       specialtyCode,
       versionId,
       scopeVersionId,
+      population,
     ),
     queryFn: ({ signal }) =>
       fetchOrgSkillCatalog(
-        { q: trimmed, domainCode, specialtyCode, limit: 20 },
+        { population, q: trimmed, domainCode, specialtyCode, limit: 20 },
         options,
         signal,
       ),
@@ -150,6 +154,7 @@ export function useOrgSkillNameSearchQuery(
     SKILL_NAME_SEARCH_PAGE_SIZE,
     versionId,
     scopeVersionId,
+    params.population,
   );
   return useQuery({
     queryKey,

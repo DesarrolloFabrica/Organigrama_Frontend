@@ -105,7 +105,7 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
           ◆
         </span>
         <h2 className="min-w-0 flex-1 truncate font-mono text-[0.75rem] font-semibold uppercase tracking-[0.18em] text-amber-100/90">
-          Skills en el árbol
+          {state.population === "docentes" ? "Docentes en el árbol" : "Skills en el árbol"}
         </h2>
         {isFetching ? (
           <span className="text-[11.5px] text-slate-400" role="status">
@@ -346,7 +346,9 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                 <div role="status">
                   <p className="text-base font-semibold text-slate-100">Sin coincidencias</p>
                   <p className="mt-1 text-[12.5px] text-slate-400">
-                    Ningún perfil publicado cumple todos los criterios.
+                    {state.population === "docentes"
+                      ? "Ningún docente cumple todos los criterios."
+                      : "Ningún perfil publicado cumple todos los criterios."}
                   </p>
                   {criteriaCount > 1 && lastCriterion ? (
                     <button
@@ -359,12 +361,21 @@ export function OrgSkillFilterPanel({ onLocatePerson, belowBackButton = false }:
                   ) : null}
                 </div>
               ) : null}
-              <p className="mt-3 text-[11.5px] leading-relaxed text-slate-500">
-                Se evaluaron {data.authorizedUniverseTotal} perfiles MC1 publicados
-                dentro de tu alcance. Quien no tiene perfil publicado no aparece,
-                lo que no significa que carezca de la skill. Los docentes aún no
-                tienen perfil de competencias.
-              </p>
+              {state.population === "docentes" ? (
+                <p className="mt-3 text-[11.5px] leading-relaxed text-slate-500">
+                  Se evaluaron {data.authorizedUniverseTotal} docentes dentro de tu
+                  alcance. Cada docente tiene una skill primaria: su programa
+                  académico, ubicado en un área. Quien no tiene jefe en el
+                  organigrama aparece en la lista sin posición en el árbol.
+                </p>
+              ) : (
+                <p className="mt-3 text-[11.5px] leading-relaxed text-slate-500">
+                  Se evaluaron {data.authorizedUniverseTotal} perfiles MC1 publicados
+                  dentro de tu alcance. Quien no tiene perfil publicado no aparece,
+                  lo que no significa que carezca de la skill. Para buscar
+                  docentes, elige «Docentes» junto al buscador.
+                </p>
+              )}
               {explorerPath ? (
                 <Link
                   to={explorerPath}

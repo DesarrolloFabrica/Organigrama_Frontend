@@ -11,6 +11,7 @@ import {
   useOrgSkillTreeSearchQuery,
 } from "../hooks/useOrgSkillTreeQueries";
 import {
+  DEFAULT_SKILL_POPULATION,
   ORG_SKILL_FILTER_STORAGE_KEY,
   isSkillFilterActive,
   parseStoredSkillFilter,
@@ -50,7 +51,8 @@ export function OrgSkillFilterProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      if (active) {
+      // También sin criterios, si se eligió docentes: la recarga la conserva.
+      if (active || state.population !== DEFAULT_SKILL_POPULATION) {
         sessionStorage.setItem(
           ORG_SKILL_FILTER_STORAGE_KEY,
           serializeSkillFilter(state),

@@ -10,6 +10,7 @@ import type {
   OrgSkillMatch,
   OrgSkillCoordinationRef,
   OrgSkillLabel,
+  OrgSkillPopulation,
   OrgSkillRef,
   OrgSkillTreePerson,
   OrgSkillTreeSearchParams,
@@ -35,6 +36,11 @@ export type OrgSkillSpecialtyFilter = OrgSkillLabel & { domainCode: string };
 export type OrgSkillTermCriterion = { text: string };
 
 export type OrgSkillFilterState = {
+  /**
+   * A quién se busca: personal administrativo (MC1) o docentes. Se elige
+   * antes de buscar; cambiarla retira los criterios, que son de otro universo.
+   */
+  population: OrgSkillPopulation;
   /** Skills exactas. */
   skills: OrgSkillRef[];
   /** Tener ese dominio o esa especialidad. */
@@ -46,7 +52,10 @@ export type OrgSkillFilterState = {
   specialty: OrgSkillSpecialtyFilter | null;
 };
 
+export const DEFAULT_SKILL_POPULATION: OrgSkillPopulation = "administrativos";
+
 export const EMPTY_SKILL_FILTER: OrgSkillFilterState = {
+  population: DEFAULT_SKILL_POPULATION,
   skills: [],
   contexts: [],
   terms: [],
@@ -84,6 +93,7 @@ export type OrgSkillFilterAction =
   | { type: "addTerm"; text: string }
   | { type: "removeTerm"; text: string }
   | { type: "clear" }
+  | { type: "setPopulation"; population: OrgSkillPopulation }
   | { type: "setDomain"; domain: OrgSkillLabel | null }
   | { type: "setSpecialty"; specialty: OrgSkillSpecialtyFilter | null }
   /** Sustituye toda la selección (p. ej. «Ver en el árbol» desde el explorador). */
@@ -138,7 +148,14 @@ export function skillFilterReducer(
       return terms.length === state.terms.length ? state : { ...state, terms };
     }
     case "clear":
-      return isSkillFilterActive(state) ? EMPTY_SKILL_FILTER : state;
+      // Limpiar conserva la población elegida.
+      if (!isSkillFilterActive(state)) return state;
+      return state.population === DEFAULT_SKILL_POPULATION
+        ? EMPTY_SKILL_FILTER
+        : { ...EMPTY_SKILL_FILTER, population: state.population };
+    case "setPopulation":
+      if (action.population === state.population) return state;
+      return { ...EMPTY_SKILL_FILTER, population: action.population };
     case "setDomain": {
       const domain = action.domain;
       if ((domain?.code ?? null) === (state.domain?.code ?? null)) return state;
@@ -183,7 +200,13 @@ function normalizeSkillFilter(input: OrgSkillFilterState): OrgSkillFilterState {
     domain && input.specialty && input.specialty.domainCode === domain.code
       ? input.specialty
       : null;
-  return { skills, contexts, terms, domain, specialty };
+  const population = parsePopulation(input.population);
+  return { population, skills, contexts, terms, domain, specialty };
+}
+
+/** `docentes` o, para cualquier otro valor, administrativos. */
+export function parsePopulation(value: unknown): OrgSkillPopulation {
+  return value === "docentes" ? "docentes" : DEFAULT_SKILL_POPULATION;
 }
 
 /** Hay criterios de competencias: skills, contextos, términos o dominio. */
@@ -193,6 +216,7 @@ export function isSkillFilterActive(state: OrgSkillFilterState): boolean {
 
 export function skillFilterSignature(state: OrgSkillFilterState): string {
   return [
+    state.population,
     state.skills.map((s) => s.key).join(","),
     state.contexts.map((c) => c.key).join(","),
     state.terms.map((t) => skillTermKey(t.text)).join("\u0001"),
@@ -276,7 +300,14 @@ export function parseStoredSkillFilter(raw: string | null): OrgSkillFilterState 
       (parsed.specialty as OrgSkillSpecialtyFilter).domainCode === domain.code
         ? (parsed.specialty as OrgSkillSpecialtyFilter)
         : null;
-    return normalizeSkillFilter({ skills, contexts, terms, domain, specialty });
+    return normalizeSkillFilter({
+      population: parsePopulation(parsed.population),
+      skills,
+      contexts,
+      terms,
+      domain,
+      specialty,
+    });
   } catch {
     return EMPTY_SKILL_FILTER;
   }
@@ -284,6 +315,7 @@ export function parseStoredSkillFilter(raw: string | null): OrgSkillFilterState 
 
 export function serializeSkillFilter(state: OrgSkillFilterState): string {
   return JSON.stringify({
+    population: state.population,
     skills: state.skills,
     contexts: state.contexts,
     terms: state.terms,
@@ -296,6 +328,7 @@ export function buildSkillTreeSearchPath(
   params: OrgSkillTreeSearchParams,
 ): string {
   const query = new URLSearchParams();
+  if (params.population === "docentes") query.set("population", "docentes");
   for (const key of params.skillKeys) query.append("skills", key);
   for (const key of params.contexts ?? []) query.append("contexts", key);
   for (const text of params.terms ?? []) query.append("terms", text);
@@ -313,6 +346,7 @@ export function buildSkillTreeSearchPath(
 
 export function buildSkillCatalogPath(params: OrgSkillCatalogParams): string {
   const query = new URLSearchParams();
+  if (params.population === "docentes") query.set("population", "docentes");
   const q = params.q.trim();
   if (q) query.set("q", q);
   if (params.domainCode) query.set("domain", params.domainCode);
@@ -328,9 +362,10 @@ export function skillTreeParamsFromState(
   state: OrgSkillFilterState,
 ): Pick<
   OrgSkillTreeSearchParams,
-  "skillKeys" | "contexts" | "terms" | "domainCode" | "specialtyCode"
+  "population" | "skillKeys" | "contexts" | "terms" | "domainCode" | "specialtyCode"
 > {
   return {
+    population: state.population,
     skillKeys: state.skills.map((s) => s.key),
     contexts: state.contexts.map((c) => c.key),
     terms: state.terms.map((t) => t.text),

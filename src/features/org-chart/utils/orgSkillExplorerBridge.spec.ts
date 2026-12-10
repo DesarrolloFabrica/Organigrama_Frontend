@@ -109,6 +109,20 @@ describe("explorador → árbol", () => {
 });
 
 describe("árbol → explorador", () => {
+  it("sin enlace para docentes ni para menciones del perfil", () => {
+    const DOCENCIA = { code: "DOCENCIA", label: "Docencia" };
+    expect(
+      explorerQueryFromSkillFilter(
+        state({ population: "docentes", skills: [ref("programa-ingenieria-de-sistemas", DOCENCIA)] }),
+      ),
+    ).toBeNull();
+    expect(
+      explorerQueryFromSkillFilter(
+        state({ skills: [ref("ia", { code: "MENCION", label: "Menciones" })] }),
+      ),
+    ).toBeNull();
+  });
+
   it("skills de un solo contexto → consulta del explorador con sus códigos", () => {
     const query = explorerQueryFromSkillFilter(
       state({ skills: [ref("react"), ref("typescript")] }),

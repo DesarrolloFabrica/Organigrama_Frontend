@@ -8,6 +8,7 @@ import {
 import type {
   OrgSkillContextOption,
   OrgSkillOption,
+  OrgSkillPopulation,
   OrgSkillTermOption,
 } from "../types/orgSkillTree";
 import { OrgSkillTruncatedLabel } from "./OrgSkillTruncatedLabel";
@@ -40,6 +41,16 @@ type Suggestion =
       selected: boolean;
     }
   | { kind: "skill"; id: string; option: OrgSkillOption; selected: boolean };
+
+/** Selector de población, antes del campo: a quién se busca. */
+const POPULATIONS: ReadonlyArray<{
+  id: OrgSkillPopulation;
+  short: string;
+  label: string;
+}> = [
+  { id: "administrativos", short: "Admin.", label: "Personal administrativo" },
+  { id: "docentes", short: "Docentes", label: "Docentes" },
+];
 
 const SECTION_LABEL: Record<Suggestion["kind"], string> = {
   term: "Buscar en todas las skills",
@@ -78,12 +89,14 @@ export function OrgSkillSearchField({
 
   const domainCode = filter?.state.domain?.code ?? null;
   const specialtyCode = filter?.state.specialty?.code ?? null;
+  const population = filter?.state.population ?? "administrativos";
   const typedEnough = trimmed.length >= SKILL_AUTOCOMPLETE_MIN_CHARS;
   const suggestions = useOrgSkillCatalogQuery(
     trimmed,
     domainCode,
     specialtyCode,
     Boolean(filter) && open && typedEnough,
+    population,
   );
   // Dominios y especialidades para los filtros avanzados.
   const facets = useOrgSkillCatalogQuery(
@@ -91,6 +104,7 @@ export function OrgSkillSearchField({
     domainCode,
     null,
     Boolean(filter) && advancedOpen,
+    population,
   );
 
   useEffect(() => {
@@ -212,8 +226,47 @@ export function OrgSkillSearchField({
             : "relative hidden xl:flex",
         ].join(" ")}
       >
+      <div
+        role="radiogroup"
+        aria-label="Buscar skills de"
+        className="flex shrink-0 overflow-hidden rounded-full border border-white/10 font-mono text-[0.6rem] font-semibold uppercase tracking-wide"
+      >
+        {POPULATIONS.map((option) => {
+          const checked = population === option.id;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              aria-label={option.label}
+              title={
+                checked
+                  ? `Buscando skills de: ${option.label.toLowerCase()}`
+                  : `Buscar skills de: ${option.label.toLowerCase()} (retira los criterios actuales)`
+              }
+              data-population={option.id}
+              className={[
+                "px-2 py-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-400/40",
+                checked
+                  ? "bg-amber-400/20 text-amber-100"
+                  : "text-slate-300 hover:bg-white/5 hover:text-amber-100",
+              ].join(" ")}
+              onClick={() => {
+                if (checked) return;
+                dispatch({ type: "setPopulation", population: option.id });
+                setActiveIndex(0);
+                setAdvancedOpen(false);
+                inputRef.current?.focus();
+              }}
+            >
+              {option.short}
+            </button>
+          );
+        })}
+      </div>
       <label className="sr-only" htmlFor={inputId}>
-        Buscar skill
+        {population === "docentes" ? "Buscar docentes por programa o área" : "Buscar skill"}
       </label>
       <div className="relative min-w-0 flex-1">
       <span
@@ -239,7 +292,13 @@ export function OrgSkillSearchField({
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        placeholder={full ? "Máximo de criterios alcanzado" : "Buscar skill…"}
+        placeholder={
+          full
+            ? "Máximo de criterios alcanzado"
+            : population === "docentes"
+              ? "Programa o área…"
+              : "Buscar skill…"
+        }
         disabled={full}
         autoComplete="off"
         data-skill-count={criteriaCount}
@@ -291,7 +350,9 @@ export function OrgSkillSearchField({
             </div>
           ) : items.length === 0 ? (
             <p className="px-3 py-4 text-center text-xs text-slate-500">
-              Ninguna skill publicada coincide con «{text.trim()}».
+              {population === "docentes"
+                ? `Ningún programa docente coincide con «${text.trim()}».`
+                : `Ninguna skill publicada coincide con «${text.trim()}».`}
             </p>
           ) : (
             <>

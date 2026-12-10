@@ -85,6 +85,10 @@ export function skillFilterFromExplorerCriteria(
 export function explorerQueryFromSkillFilter(
   input: OrgSkillFilterState,
 ): CompetencyPeopleSearchQuery | null {
+  // El explorador solo conoce perfiles MC1 del personal administrativo:
+  // ni docentes ni menciones del perfil (`DOMINIO|MENCION|texto`).
+  if (input.population === "docentes") return null;
+  if (input.skills.some((s) => s.specialty.code === "MENCION")) return null;
   if (input.terms.length > 0 || input.contexts.length > 1) return null;
   const context = input.contexts[0];
   // Un contexto elegido en el buscador hace de filtro avanzado; no se combina

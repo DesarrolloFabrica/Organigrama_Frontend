@@ -113,6 +113,7 @@ describe("orgSkillFilter · estado", () => {
     });
     expect(state.specialty).toBeNull();
     expect(skillTreeParamsFromState(state)).toEqual({
+      population: "administrativos",
       skillKeys: [],
       contexts: [],
       terms: [],
@@ -149,6 +150,73 @@ describe("orgSkillFilter · estado", () => {
       domain: { code: "DATA_ANALYTICS", label: "Datos" },
       specialty: null,
     });
+  });
+});
+
+describe("orgSkillFilter · población (administrativos o docentes)", () => {
+  const DOCENTE: OrgSkillRef = {
+    key: "SOFTWARE_ENGINEERING|DOCENCIA|programa-ingenieria-de-sistemas",
+    domain: { code: "SOFTWARE_ENGINEERING", label: "Ingeniería de software" },
+    specialty: { code: "DOCENCIA", label: "Docencia" },
+    skill: { code: "programa-ingenieria-de-sistemas", label: "Ingeniería de Sistemas" },
+  };
+
+  it("por defecto busca personal administrativo", () => {
+    expect(EMPTY_SKILL_FILTER.population).toBe("administrativos");
+  });
+
+  it("cambiar de población retira los criterios; limpiar la conserva", () => {
+    const withSkill = skillFilterReducer(EMPTY_SKILL_FILTER, { type: "add", skill: REACT });
+    const docentes = skillFilterReducer(withSkill, {
+      type: "setPopulation",
+      population: "docentes",
+    });
+    expect(docentes).toEqual({ ...EMPTY_SKILL_FILTER, population: "docentes" });
+    expect(isSkillFilterActive(docentes)).toBe(false);
+    expect(
+      skillFilterReducer(docentes, { type: "setPopulation", population: "docentes" }),
+    ).toBe(docentes);
+    const chosen = skillFilterReducer(docentes, { type: "add", skill: DOCENTE });
+    expect(skillFilterReducer(chosen, { type: "clear" }).population).toBe("docentes");
+    expect(skillFilterSignature(chosen)).not.toBe(
+      skillFilterSignature({ ...chosen, population: "administrativos" }),
+    );
+  });
+
+  it("las rutas envían population solo para docentes", () => {
+    const state = skillFilterReducer(
+      skillFilterReducer(EMPTY_SKILL_FILTER, {
+        type: "setPopulation",
+        population: "docentes",
+      }),
+      { type: "add", skill: DOCENTE },
+    );
+    expect(buildSkillTreeSearchPath(skillTreeParamsFromState(state))).toBe(
+      `/api/org-chart/competency-tree-search?population=docentes&skills=${encodeURIComponent(DOCENTE.key)}`,
+    );
+    expect(
+      buildSkillCatalogPath({ population: "docentes", q: "sis", domainCode: null, specialtyCode: null }),
+    ).toBe("/api/org-chart/competency-tree-skills?population=docentes&q=sis");
+    expect(
+      buildSkillCatalogPath({ population: "administrativos", q: "sis", domainCode: null, specialtyCode: null }),
+    ).toBe("/api/org-chart/competency-tree-skills?q=sis");
+  });
+
+  it("persistencia: guarda la población; lo guardado antes es administrativos", () => {
+    const state = skillFilterReducer(
+      skillFilterReducer(EMPTY_SKILL_FILTER, {
+        type: "setPopulation",
+        population: "docentes",
+      }),
+      { type: "add", skill: DOCENTE },
+    );
+    expect(parseStoredSkillFilter(serializeSkillFilter(state))).toEqual(state);
+    expect(
+      parseStoredSkillFilter(JSON.stringify({ skills: [REACT] })).population,
+    ).toBe("administrativos");
+    expect(
+      parseStoredSkillFilter(JSON.stringify({ population: "otra", skills: [] })).population,
+    ).toBe("administrativos");
   });
 });
 
