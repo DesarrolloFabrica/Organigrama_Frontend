@@ -8,6 +8,7 @@ import {
   loginWithDevEmail,
   loginWithGoogleIdToken,
 } from "../auth/authService";
+import { waitForApiReady, warmUpApi } from "../auth/apiWarmup";
 import { setProfileCompleted } from "../auth/profileGateStorage";
 import { useQueryClient } from "@tanstack/react-query";
 import { fetchProfileMe } from "../features/profile/services/profileService";
@@ -53,9 +54,16 @@ export function LoginPage() {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [apiStarting, setApiStarting] = useState(false);
   const [devEmail, setDevEmail] = useState("");
   const [devLoginAvailable, setDevLoginAvailable] = useState(false);
   const googleButtonWidth = useGoogleButtonWidth();
+
+  // Despierta el backend (arranque en frío de Cloud Run) mientras el usuario
+  // elige su cuenta de Google.
+  useEffect(() => {
+    warmUpApi();
+  }, []);
 
   // El formulario dev solo aparece en builds de desarrollo Y si el backend
   // conectado lo acepta (p. ej. QA con identidades sintéticas). Contra un
@@ -77,12 +85,17 @@ export function LoginPage() {
     }
 
     let cancelled = false;
+    const controller = new AbortController();
 
-    queryClient
-      .fetchQuery({
-        queryKey: profileQueryKeys.profile,
-        queryFn: fetchProfileMe,
-      })
+    // Con el backend arrancando, /profile/me daría 503 y se enviaría por
+    // error al usuario a /onboarding: primero se espera a que esté listo.
+    waitForApiReady({ signal: controller.signal })
+      .then(() =>
+        queryClient.fetchQuery({
+          queryKey: profileQueryKeys.profile,
+          queryFn: fetchProfileMe,
+        }),
+      )
       .then((profile) => {
         if (cancelled) return;
         setProfileCompleted(profile.profileCompleted);
@@ -98,6 +111,7 @@ export function LoginPage() {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [navigate, queryClient]);
 
@@ -120,17 +134,21 @@ export function LoginPage() {
     }
 
     setLoading(true);
+    setApiStarting(false);
     setError(null);
 
     try {
       performAppLogout(queryClient);
 
-      const result = await loginWithGoogleIdToken(credential);
+      const result = await loginWithGoogleIdToken(credential, {
+        onApiStarting: () => setApiStarting(true),
+      });
       await completeLogin(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al iniciar sesión");
     } finally {
       setLoading(false);
+      setApiStarting(false);
     }
   };
 
@@ -143,16 +161,20 @@ export function LoginPage() {
     }
 
     setLoading(true);
+    setApiStarting(false);
     setError(null);
 
     try {
       performAppLogout(queryClient);
-      const result = await loginWithDevEmail(email);
+      const result = await loginWithDevEmail(email, {
+        onApiStarting: () => setApiStarting(true),
+      });
       await completeLogin(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al iniciar sesión");
     } finally {
       setLoading(false);
+      setApiStarting(false);
     }
   };
 
@@ -324,8 +346,10 @@ export function LoginPage() {
           <div className="login-sub__cta mt-10 flex w-full max-w-[26.25rem] flex-col items-center">
             {loading ? (
               <div className="login-sub__loading flex h-14 w-full items-center justify-center rounded-full border border-white/15 bg-white/10 backdrop-blur-sm">
-                <p className="text-sm font-medium text-slate-200">
-                  Validando acceso…
+                <p className="text-sm font-medium text-slate-200" role="status">
+                  {apiStarting
+                    ? "Iniciando el servicio, un momento…"
+                    : "Validando acceso…"}
                 </p>
               </div>
             ) : (
