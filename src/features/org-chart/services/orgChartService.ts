@@ -368,8 +368,21 @@ export class DirectoryExportForbiddenError extends Error {
   }
 }
 
+/**
+ * Informes descargables. Cada uno se autoriza con el permiso de su formato:
+ * el PDF «Docentes por líder» usa el mismo ORG_DIRECTORY_EXPORT_PDF.
+ */
+export type OrgChartExportReport = DirectoryExportFormat | 'pdfDocentes'
+
+const REPORT_FORMAT: Record<OrgChartExportReport, DirectoryExportFormat> = {
+  html: 'html',
+  xls: 'xls',
+  pdf: 'pdf',
+  pdfDocentes: 'pdf',
+}
+
 const DIRECTORY_EXPORT_REQUEST: Record<
-  DirectoryExportFormat,
+  OrgChartExportReport,
   { path: string; accept: string; fallbackFilename: string; label: string }
 > = {
   html: {
@@ -389,6 +402,12 @@ const DIRECTORY_EXPORT_REQUEST: Record<
     accept: 'application/pdf',
     fallbackFilename: 'organigrama.pdf',
     label: 'el PDF',
+  },
+  pdfDocentes: {
+    path: '/api/org-chart/export/pdf-docentes',
+    accept: 'application/pdf',
+    fallbackFilename: 'docentes-por-lider.pdf',
+    label: 'el PDF de docentes',
   },
 }
 
@@ -421,10 +440,11 @@ async function pdfUnavailableMessage(res: Response): Promise<string> {
  * navegador para poder probarlo.
  */
 export async function requestOrgChartExport(
-  format: DirectoryExportFormat,
+  report: OrgChartExportReport,
 ): Promise<{ blob: Blob; filename: string; type: string }> {
   const { path, accept, fallbackFilename, label } =
-    DIRECTORY_EXPORT_REQUEST[format]
+    DIRECTORY_EXPORT_REQUEST[report]
+  const format = REPORT_FORMAT[report]
   const token = getAccessToken()
   const res = await fetch(`${BASE_URL}${path}`, {
     headers: {
@@ -461,9 +481,9 @@ export async function fetchDirectoryExportPermissions(): Promise<DirectoryExport
 }
 
 async function downloadOrgChartExport(
-  format: DirectoryExportFormat,
+  report: OrgChartExportReport,
 ): Promise<void> {
-  const { blob, filename, type } = await requestOrgChartExport(format)
+  const { blob, filename, type } = await requestOrgChartExport(report)
   const file = new File([blob], filename, { type })
   const url = URL.createObjectURL(file)
   const link = document.createElement('a')
@@ -489,6 +509,11 @@ export function downloadOrgChartHtml(): Promise<void> {
 
 export function downloadOrgChartPdf(): Promise<void> {
   return downloadOrgChartExport('pdf')
+}
+
+/** PDF «Docentes por líder»: cada líder con sus docentes directos (sin fotos). */
+export function downloadOrgChartTeachersPdf(): Promise<void> {
+  return downloadOrgChartExport('pdfDocentes')
 }
 
 /** Resumen jerárquico de un nodo: general + desglose por hijos directos. */

@@ -47,6 +47,7 @@ describe("exportación del organigrama (cliente)", () => {
     ["html", "/api/org-chart/export/html", "text/html"],
     ["xls", "/api/org-chart/export/directory", "application/vnd.ms-excel"],
     ["pdf", "/api/org-chart/export/pdf", "application/pdf"],
+    ["pdfDocentes", "/api/org-chart/export/pdf-docentes", "application/pdf"],
   ] as const)("%s: pide %s con el token de la sesión", async (format, path, accept) => {
     fetchMock.mockResolvedValue(
       new Response("contenido", {
@@ -107,6 +108,34 @@ describe("exportación del organigrama (cliente)", () => {
     const error = (await requestOrgChartExport("pdf").catch((e: unknown) => e)) as Error;
     expect(error.message).toContain(message);
     expect(error.message).not.toMatch(/PDF_|HTTP/);
+  });
+
+  it("PDF de docentes: 403 se atribuye al permiso pdf (el mismo del PDF)", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 403 }));
+    const error = await requestOrgChartExport("pdfDocentes").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DirectoryExportForbiddenError);
+    expect((error as DirectoryExportForbiddenError).format).toBe("pdf");
+  });
+
+  it("PDF de docentes: 503 con mensaje claro; otros errores con su propia etiqueta", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: "PDF_BUSY" }), { status: 503 }),
+    );
+    await expect(requestOrgChartExport("pdfDocentes")).rejects.toThrow(
+      "atendiendo otras solicitudes",
+    );
+    fetchMock.mockResolvedValueOnce(new Response("x", { status: 500 }));
+    await expect(requestOrgChartExport("pdfDocentes")).rejects.toThrow(
+      "No se pudo descargar el PDF de docentes (HTTP 500).",
+    );
+  });
+
+  it("PDF de docentes: sin content-disposition usa docentes-por-lider.pdf", async () => {
+    fetchMock.mockResolvedValue(
+      new Response("%PDF-", { status: 200, headers: { "content-type": "application/pdf" } }),
+    );
+    const file = await requestOrgChartExport("pdfDocentes");
+    expect(file.filename).toBe("docentes-por-lider.pdf");
   });
 
   it("PDF: otros errores mantienen el mensaje genérico", async () => {

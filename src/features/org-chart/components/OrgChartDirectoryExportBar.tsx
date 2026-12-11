@@ -8,7 +8,9 @@ import {
   downloadOrgChartDirectoryExcel,
   downloadOrgChartHtml,
   downloadOrgChartPdf,
+  downloadOrgChartTeachersPdf,
   fetchDirectoryExportPermissions,
+  type OrgChartExportReport,
 } from "../services/orgChartService";
 import {
   fetchCurrentDirectoryExportAccess,
@@ -38,7 +40,7 @@ export function OrgChartDirectoryExportBar() {
   const [access, setAccess] = useState<DirectoryExportAccess>(() =>
     getDirectoryExportAccess(getAuthUser()),
   );
-  const [busy, setBusy] = useState<DirectoryExportFormat | null>(null);
+  const [busy, setBusy] = useState<OrgChartExportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Guardia síncrona: un doble clic antes de que React deshabilite los
   // botones no debe lanzar dos descargas (el PDF tarda varios segundos).
@@ -94,14 +96,14 @@ export function OrgChartDirectoryExportBar() {
   };
 
   const runDownload = async (
-    format: DirectoryExportFormat,
+    report: OrgChartExportReport,
     action: () => Promise<void>,
     fallback: string,
   ) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setError(null);
-    setBusy(format);
+    setBusy(report);
     try {
       await action();
     } catch (err) {
@@ -124,7 +126,7 @@ export function OrgChartDirectoryExportBar() {
       <span className="font-medium text-slate-200">Directorio activo</span>
       <span className="text-slate-500">
         {access.pdf
-          ? "Excel, HTML y PDF del organigrama"
+          ? "Excel, HTML y PDF del organigrama; PDF de docentes por líder"
           : "Excel y HTML del organigrama"}
       </span>
       {access.xls ? (
@@ -189,6 +191,26 @@ export function OrgChartDirectoryExportBar() {
           className="inline-flex items-center rounded-md border border-cyan-300/25 bg-cyan-950/50 px-2.5 py-1 font-medium text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-900/40 disabled:cursor-wait disabled:opacity-60"
         >
           {busy === "pdf" ? "Generando PDF…" : "Descargar PDF"}
+        </button>
+      ) : null}
+      {access.pdf ? (
+        <button
+          type="button"
+          onClick={() =>
+            void runDownload(
+              "pdfDocentes",
+              downloadOrgChartTeachersPdf,
+              "No se pudo descargar el PDF de docentes.",
+            )
+          }
+          disabled={busy !== null}
+          aria-busy={busy === "pdfDocentes"}
+          title="Cada líder con sus docentes directos (nombre y cargo según el contrato) y los docentes sin líder asignado. Puede tardar unos segundos."
+          className="inline-flex items-center rounded-md border border-cyan-300/25 bg-cyan-950/50 px-2.5 py-1 font-medium text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-900/40 disabled:cursor-wait disabled:opacity-60"
+        >
+          {busy === "pdfDocentes"
+            ? "Generando PDF de docentes…"
+            : "Descargar PDF de docentes"}
         </button>
       ) : null}
       {error ? (
