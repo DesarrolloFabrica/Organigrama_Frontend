@@ -315,10 +315,10 @@ export function OrgSkillSearchField({
       <button
         type="button"
         className={[
-          "shrink-0 rounded-full border px-2 py-1.5 font-mono text-[0.6rem] font-semibold uppercase tracking-wide transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/40",
-          advancedActive
-            ? "border-amber-300/50 bg-amber-400/15 text-amber-100"
-            : "border-white/10 text-slate-300 hover:border-amber-300/35 hover:text-amber-100",
+          "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 font-mono text-[0.6rem] font-bold uppercase tracking-wide transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60",
+          advancedActive || advancedOpen
+            ? "border-amber-200/80 bg-amber-400/30 text-amber-50 shadow-[0_0_18px_rgba(251,191,36,0.5)]"
+            : "border-amber-300/55 bg-amber-400/15 text-amber-100 shadow-[0_0_12px_rgba(251,191,36,0.28)] hover:border-amber-200/75 hover:bg-amber-400/25 hover:text-amber-50 hover:shadow-[0_0_18px_rgba(251,191,36,0.45)]",
         ].join(" ")}
         aria-expanded={advancedOpen}
         aria-label="Filtros avanzados de skills por dominio y especialidad"
@@ -327,6 +327,17 @@ export function OrgSkillSearchField({
           setOpen(false);
         }}
       >
+        <svg className="size-3" viewBox="0 0 20 20" fill="none" aria-hidden>
+          <path
+            d="M3 5h8m4 0h2M3 10h3m4 0h7M3 15h9m4 0h1"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+          <circle cx="13" cy="5" r="2" stroke="currentColor" strokeWidth="1.6" />
+          <circle cx="8" cy="10" r="2" stroke="currentColor" strokeWidth="1.6" />
+          <circle cx="14" cy="15" r="2" stroke="currentColor" strokeWidth="1.6" />
+        </svg>
         Filtros
       </button>
 

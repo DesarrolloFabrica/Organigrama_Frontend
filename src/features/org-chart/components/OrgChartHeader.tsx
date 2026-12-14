@@ -29,8 +29,6 @@ type Props = {
 
   searchLayout?: SearchLayout;
 
-  contextLabel?: string;
-
   /** Ruta de inicio al pulsar la marca (mapa raíz del organigrama). */
 
   homeTo?: string;
@@ -74,80 +72,6 @@ function OrgChartBrandHomeLink({ homeTo }: { homeTo: string }) {
       </div>
 
     </Link>
-
-  );
-
-}
-
-
-
-function ContextBadge({ label }: { label: string }) {
-
-  return (
-
-    <div className="hidden items-center justify-center xl:flex">
-
-      <span className="inline-flex items-center gap-2 rounded-full border border-cyan-400/15 bg-cyan-950/35 px-3.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_0_28px_rgba(34,211,238,0.08)] ring-1 ring-white/[0.04]">
-
-        <span
-
-          className="size-1.5 rounded-full bg-cyan-400/80 shadow-[0_0_10px_rgba(34,211,238,0.55)]"
-
-          aria-hidden
-
-        />
-
-        <svg
-
-          className="size-3 text-cyan-300/70"
-
-          viewBox="0 0 20 20"
-
-          fill="none"
-
-          aria-hidden
-
-        >
-
-          <path
-
-            d="M3 14l4-4 3 3 7-7"
-
-            stroke="currentColor"
-
-            strokeWidth="1.35"
-
-            strokeLinecap="round"
-
-            strokeLinejoin="round"
-
-          />
-
-          <path
-
-            d="M13 6h4v4"
-
-            stroke="currentColor"
-
-            strokeWidth="1.35"
-
-            strokeLinecap="round"
-
-            strokeLinejoin="round"
-
-          />
-
-        </svg>
-
-        <span className="font-mono text-[0.625rem] font-bold uppercase tracking-[0.22em] text-cyan-100/75">
-
-          {label}
-
-        </span>
-
-      </span>
-
-    </div>
 
   );
 
@@ -209,21 +133,6 @@ function HeaderToolbar({
 
         ) : null}
 
-        <Link
-          to="/org/competency-explorer"
-          className="rounded-lg px-2 py-1.5 font-mono text-[0.625rem] font-semibold uppercase tracking-wide text-cyan-100/75 transition hover:bg-cyan-950/45 hover:text-cyan-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/40 sm:px-2.5"
-          aria-label="Abrir Explorador de Competencias"
-        >
-          Competencias
-        </Link>
-
-        <span
-          className="hidden h-5 w-px shrink-0 bg-white/10 sm:block"
-          aria-hidden
-        />
-
-
-
         <OrgChartConnectionStatus state={conn} />
 
 
@@ -267,8 +176,6 @@ export function OrgChartHeader({
 
   searchLayout = "stacked",
 
-  contextLabel = "Mapa operacional",
-
   homeTo = "/org",
 
   trailingActions,
@@ -301,13 +208,9 @@ export function OrgChartHeader({
 
 
 
-      <div className="mx-auto flex h-[var(--app-header-h)] max-w-[90rem] flex-col gap-2 px-3 py-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-4 sm:px-5 sm:py-0 lg:px-8">
+      <div className="mx-auto flex min-h-[var(--app-header-h)] max-w-[90rem] flex-col sm:h-[var(--app-header-h)] gap-2 px-3 py-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4 sm:px-5 sm:py-0 lg:px-8">
 
         <OrgChartBrandHomeLink homeTo={homeTo} />
-
-
-
-        <ContextBadge label={contextLabel} />
 
 
 
