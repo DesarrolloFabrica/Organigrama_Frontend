@@ -21,6 +21,7 @@ import {
 } from "../utils/orgMapLevelTheme";
 import { AssignmentStatusBadge } from "./AssignmentStatusBadge";
 import { WorkforceEventBadge } from "./WorkforceEventBadge";
+import { SecondInCommandBadge } from "./SecondInCommandBadge";
 import { OrgMapTeamMemberMiniCard } from "./OrgMapTeamMemberMiniCard";
 import { OrgMapOrbitRequisitionsForNode } from "./OrgMapOrbitRequisitions";
 import { useOrbitRequisitionOwnerIds } from "../../../lib/react-query/hooks";
@@ -343,6 +344,7 @@ export function TeamScrollListView({
                 </p>
                 <AssignmentStatusBadge node={leader} size="md" className="mt-1" />
                 <WorkforceEventBadge node={leader} size="md" className="mt-1" />
+                <SecondInCommandBadge node={leader} size="md" className="mt-1" />
                 <OrgSkillMatchIndicators
                   nodeKey={orgMapNodeKey(leader)}
                   className="mt-1 justify-start"

@@ -156,6 +156,12 @@ export type OrgNode = {
   current_workforce_event?: OrgNodeWorkforceEvent | null
   /** Cantidad de novedades vigentes (el badge muestra +N si es > 1). */
   current_workforce_event_count?: number
+  /**
+   * Unidades en las que la persona es segunda al mando de su responsable
+   * (Planta Activa de Orbit). Vacío/ausente si no lo es o si la versión
+   * mostrada no es la vigente.
+   */
+  second_in_command_scopes?: string[]
   hierarchy_id: string | null
   area_id: string | null
   school_id: string | null
@@ -493,6 +499,28 @@ export function getWorkforceEventBadge(
     label: `${event.eventTypeName}${extra}`,
     title: [event.eventTypeName, statusLabel, range].filter(Boolean).join(' · '),
     tone: workforceEventBadgeTone(event.eventTypeName),
+  }
+}
+
+export type SecondInCommandBadgeInfo = {
+  label: string
+  title: string
+}
+
+/**
+ * Píldora «2.º al mando» (null si la persona no es segunda al mando).
+ * El alcance (la unidad) va en el título para no ensanchar el nodo.
+ */
+export function getSecondInCommandBadge(
+  node: Pick<OrgNode, 'second_in_command_scopes'> | undefined,
+): SecondInCommandBadgeInfo | null {
+  const scopes = (node?.second_in_command_scopes ?? [])
+    .map((scope) => (typeof scope === 'string' ? scope.trim() : ''))
+    .filter(Boolean)
+  if (scopes.length === 0) return null
+  return {
+    label: '2.º al mando',
+    title: `Segundo al mando · ${scopes.join(', ')}`,
   }
 }
 

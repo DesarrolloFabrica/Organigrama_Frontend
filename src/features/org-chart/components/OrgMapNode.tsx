@@ -14,6 +14,7 @@ import type { OrgMapNodeInteractiveData } from "../utils/orgMapLayout";
 import { orgMapNodeThemeToCssVars } from "../utils/orgMapLevelTheme";
 import { AssignmentStatusBadge } from "./AssignmentStatusBadge";
 import { WorkforceEventBadge } from "./WorkforceEventBadge";
+import { SecondInCommandBadge } from "./SecondInCommandBadge";
 import { OrgMapExpandedTeamPanel } from "./OrgMapExpandedTeamPanel";
 import { OrgMapOrbitRequisitionsForNode } from "./OrgMapOrbitRequisitions";
 import { useOrgMapSelection } from "../context/OrgMapSelectionContext";
@@ -329,6 +330,7 @@ function OrgMapNodeComponent({ id, data }: NodeProps) {
           <div className="mt-1 flex max-w-full flex-col items-center gap-1">
             <AssignmentStatusBadge node={node} size="sm" />
             <WorkforceEventBadge node={node} size="sm" />
+            <SecondInCommandBadge node={node} size="sm" />
             <OrgSkillMatchIndicators nodeKey={id} />
           </div>
         </div>
@@ -459,6 +461,16 @@ function OrgMapNodeComponent({ id, data }: NodeProps) {
   );
 }
 
+/** Compara los alcances de segundo al mando por valor (llegan como arreglo nuevo). */
+function sameSecondInCommandScopes(
+  prev: readonly string[] | undefined,
+  next: readonly string[] | undefined,
+): boolean {
+  const a = prev ?? [];
+  const b = next ?? [];
+  return a.length === b.length && a.every((scope, i) => scope === b[i]);
+}
+
 function orgMapNodePropsAreEqual(prev: NodeProps, next: NodeProps): boolean {
   if (prev.id !== next.id) {
     return false;
@@ -518,6 +530,13 @@ function orgMapNodePropsAreEqual(prev: NodeProps, next: NodeProps): boolean {
   )
     return false;
   if (
+    !sameSecondInCommandScopes(
+      prevData.orgNode.second_in_command_scopes,
+      nextData.orgNode.second_in_command_scopes,
+    )
+  )
+    return false;
+  if (
     prevData.orgNode.direct_reports_count !==
     nextData.orgNode.direct_reports_count
   )
@@ -547,6 +566,13 @@ function orgMapNodePropsAreEqual(prev: NodeProps, next: NodeProps): boolean {
     if (
       prevMember?.current_workforce_event_count !==
       nextMember?.current_workforce_event_count
+    )
+      return false;
+    if (
+      !sameSecondInCommandScopes(
+        prevMember?.second_in_command_scopes,
+        nextMember?.second_in_command_scopes,
+      )
     )
       return false;
   }

@@ -27,6 +27,7 @@ import { OrgSkillMatchIndicators } from "./OrgSkillMatchIndicators";
 import { orgMapNodeKey } from "../utils/orgMapLayout";
 import { AssignmentStatusBadge } from "./AssignmentStatusBadge";
 import { WorkforceEventBadge } from "./WorkforceEventBadge";
+import { SecondInCommandBadge } from "./SecondInCommandBadge";
 import { CoordinationEmblem } from "./CoordinationEmblem";
 import { OrgMapVacancyGlyph } from "./OrgMapVacancyGlyph";
 import {
@@ -285,6 +286,7 @@ function OrgMapTeamMemberMiniCardComponent({
           </div>
           <AssignmentStatusBadge node={member} size="xs" className="mt-1" />
           <WorkforceEventBadge node={member} size="xs" className="mt-1" />
+          <SecondInCommandBadge node={member} size="xs" className="mt-1" />
           <OrgSkillMatchIndicators
             nodeKey={memberNodeKey}
             size="xs"

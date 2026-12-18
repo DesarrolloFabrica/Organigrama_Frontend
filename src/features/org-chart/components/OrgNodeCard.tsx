@@ -4,6 +4,7 @@ import {
 } from '../types'
 import { AssignmentStatusBadge } from './AssignmentStatusBadge'
 import { WorkforceEventBadge } from './WorkforceEventBadge'
+import { SecondInCommandBadge } from './SecondInCommandBadge'
 
 type Props = {
   node: OrgNode
@@ -72,6 +73,12 @@ export function OrgNodeCard({
             className="mt-1"
           />
           <WorkforceEventBadge
+            node={node}
+            size="md"
+            surface="light"
+            className="mt-1"
+          />
+          <SecondInCommandBadge
             node={node}
             size="md"
             surface="light"
